@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!--
+      Adaptive icon safe zone is a 66dp diameter circle centered at (54,54).
+      All key content stays within roughly x=30..78, y=30..78.
+    -->
+
+    <!-- Speech bubble body -->
+    <path
+        android:fillColor="#F4EFE6"
+        android:pathData="M35,36 L73,36 C77.418,36 81,39.582 81,44 L81,60 C81,64.418 77.418,68 73,68 L48,68 L39,76 L41,68 L35,68 C30.582,68 27,64.418 27,60 L27,44 C27,39.582 30.582,36 35,36 Z" />
+
+    <!-- Message line 1 (warm accent) -->
+    <path
+        android:fillColor="#D7A86E"
+        android:pathData="M36,46.5 L60,46.5 A1.75,1.75 0 0,1 60,50 L36,50 A1.75,1.75 0 0,1 36,46.5 Z" />
+
+    <!-- Message line 2 -->
+    <path
+        android:fillColor="#8FA7A0"
+        android:pathData="M36,54 L54,54 A1.5,1.5 0 0,1 54,57 L36,57 A1.5,1.5 0 0,1 36,54 Z" />
+
+    <!-- Message line 3 (short) -->
+    <path
+        android:fillColor="#B7C9C3"
+        android:pathData="M36,60.5 L46,60.5 A1.25,1.25 0 0,1 46,63 L36,63 A1.25,1.25 0 0,1 36,60.5 Z" />
+
+    <!-- Craft spark / AI star (top-right) -->
+    <path
+        android:fillColor="#F2C97A"
+        android:pathData="M71,30 L72.6,35.4 L78,37 L72.6,38.6 L71,44 L69.4,38.6 L64,37 L69.4,35.4 Z" />
+
+    <!-- Small secondary spark -->
+    <path
+        android:fillColor="#F7E7C2"
+        android:pathData="M77.5,43 L78.3,45.7 L81,46.5 L78.3,47.3 L77.5,50 L76.7,47.3 L74,46.5 L76.7,45.7 Z" />
+
+    <!-- Pen nib accent (bottom-right, suggests "craft") -->
+    <path
+        android:fillColor="#1F6A5F"
+        android:pathData="M62,56 L72,51 L74,53 L69,63 L65,64 L64,60 Z" />
+    <path
+        android:fillColor="#D7A86E"
+        android:pathData="M64.8,59.2 L67.6,62 L65.2,63.2 L64.2,61 Z" />
+    <path
+        android:fillColor="#F4EFE6"
+        android:fillAlpha="0.85"
+        android:pathData="M66.2,57.2 L70.2,55.2 L71.0,56.0 L67.0,60.0 Z" />
+</vector>

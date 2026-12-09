@@ -1,0 +1,34 @@
+package com.convocraft.app
+
+import android.app.Application
+import com.convocraft.app.ai.DocumentProcessor
+import com.convocraft.app.ai.NvidiaApiClient
+import com.convocraft.app.data.db.AppDatabase
+import com.convocraft.app.data.prefs.AppPreferences
+import com.convocraft.app.updater.GitHubReleaseUpdater
+
+class ConvoCraftApp : Application() {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+
+        // Initialize PdfBox-Android resources early (no-op if already initialized).
+        DocumentProcessor.ensurePdfBoxInitialized(this)
+    }
+}
+
+/**
+ * Simple service locator for app-wide dependencies.
+ * Keeps wiring explicit without requiring a DI framework.
+ */
+class AppContainer(application: Application) {
+    val appPreferences: AppPreferences = AppPreferences.getInstance(application)
+    val database: AppDatabase = AppDatabase.getInstance(application)
+    val documentProcessor: DocumentProcessor = DocumentProcessor(application)
+    val nvidiaApiClient: NvidiaApiClient = NvidiaApiClient()
+    val githubReleaseUpdater: GitHubReleaseUpdater = GitHubReleaseUpdater(application)
+}

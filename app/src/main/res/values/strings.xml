@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ConvoCraft</string>
+    <string name="app_tagline">Say it better.</string>
+
+    <!-- Navigation -->
+    <string name="nav_coach">Coach</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Modes -->
+    <string name="mode_professional">Professional</string>
+    <string name="mode_business">Business</string>
+    <string name="mode_email">Email</string>
+    <string name="mode_flirtatious">Flirtatious</string>
+
+    <!-- Coach screen -->
+    <string name="coach_title">Craft your reply</string>
+    <string name="coach_input_hint">Paste the message you received, or describe the situation…</string>
+    <string name="coach_context_hint">Optional context (relationship, goal, what to avoid)</string>
+    <string name="coach_generate">Generate replies</string>
+    <string name="coach_generating">Crafting replies…</string>
+    <string name="coach_attach">Attach</string>
+    <string name="coach_clear">Clear</string>
+    <string name="coach_empty_state">Paste a message, drop a screenshot, or share a PDF. ConvoCraft will read the room and draft replies that land.</string>
+
+    <!-- Actions -->
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_share">Share</string>
+    <string name="action_refine">Refine</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_retry">Retry</string>
+
+    <!-- Settings -->
+    <string name="settings_api_key_label">NVIDIA API key</string>
+    <string name="settings_api_key_placeholder">nvapi-…</string>
+    <string name="settings_test_connection">Test connection</string>
+    <string name="settings_testing">Testing…</string>
+    <string name="settings_connection_ok">Connection successful</string>
+    <string name="settings_connection_failed">Connection failed</string>
+    <string name="settings_text_model">Text model (Lightning 30B class)</string>
+    <string name="settings_vision_model">Vision model (Super VL 120B class)</string>
+    <string name="settings_privacy_title">Privacy</string>
+    <string name="settings_redact_pii">Redact sensitive info before sending</string>
+    <string name="settings_redact_pii_desc">Mask phone numbers, emails, IDs, and card numbers locally before calling the AI.</string>
+    <string name="settings_updater_title">App updates</string>
+    <string name="settings_check_updates">Check for updates</string>
+
+    <!-- Updater -->
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">ConvoCraft %1$s is available. You\'re on %2$s.</string>
+    <string name="update_download">Download &amp; install</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You\'re up to date</string>
+    <string name="update_failed">Couldn\'t check for updates</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_updates">App updates</string>
+    <string name="notification_channel_updates_desc">Notifications about ConvoCraft updates</string>
+
+    <!-- Errors -->
+    <string name="error_no_api_key">Add your NVIDIA API key in Settings to generate replies.</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="error_network">Network error. Check your connection and try again.</string>
+    <string name="error_empty_input">Add a message, screenshot, or document first.</string>
+
+    <!-- Share -->
+    <string name="share_chooser_title">Share reply</string>
+</resources>
