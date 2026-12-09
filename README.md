@@ -35,7 +35,7 @@ Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA 
   - hybrid text + vision analysis
 - **Local history** (Room): saved sessions, favorites, search, and continue-thread.
 - **Privacy controls**: optional local PII redaction (emails, phone numbers, card numbers, common IDs) before sending text to the model.
-- **Secure key storage**: NVIDIA API key stored with AndroidX Security Crypto (`EncryptedSharedPreferences` backed by Android Keystore).
+- **Secure key storage**: NVIDIA API keys (both per-model keys and a global default fallback key) are stored locally with AndroidX Security Crypto (`EncryptedSharedPreferences` backed by Android Keystore).
 - **Android Share Sheet support**: share text, images, or PDFs directly into ConvoCraft from any app.
 - **In-app updater**: automatically checks GitHub Releases (and supports manual checks in Settings), picks the right ABI APK for your device, downloads it with progress tracking, and launches Android package install.
 - **CI/CD**: GitHub Actions builds and tests debug APKs on push/PR, publishes signed release APKs on `v*` tags, and deploys the GitHub Pages site from `docs/`.
@@ -210,19 +210,20 @@ The release workflow automatically builds and attaches:
 `gradle.properties` contains repository and version defaults that can be overridden at build time:
 
 ```properties
-versionName=1.0.0
-versionCode=1
+versionName=1.0.1
+versionCode=10001
 githubOwner=rauell1
 githubRepo=convocraft
 ```
 
 GitHub Actions passes owner, repo, version name, and version code automatically during builds.
 
-Default NVIDIA NIM model IDs (configurable in-app under **Settings**):
+Default NVIDIA NIM model IDs (configurable in-app under **Settings**, with quick-select presets and side-by-side per-model API key assignment):
 
-- Text model: `nvidia/llama-3.3-nemotron-super-49b-v1`
-- Vision model: `meta/llama-3.2-90b-vision-instruct`
-- Fallback text model: `meta/llama-3.1-8b-instruct`
+- Text model: `nvidia/nemotron-3.5-lightning-30b-a3b`
+- Vision model: `nvidia/nemotron-3.5-super-vl-120b-a12b`
+- Fallback text model: `nvidia/nemotron-3.5-bolt-e4b`
+- Additional built-in presets: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `mistralai/mistral-large-4-1t-a52b`
 
 ---
 

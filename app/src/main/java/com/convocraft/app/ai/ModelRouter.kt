@@ -12,6 +12,40 @@ import com.convocraft.app.data.prefs.AppSettings
  */
 object ModelRouter {
 
+    data class ModelPreset(
+        val id: String,
+        val label: String,
+        val supportsVision: Boolean = false,
+    )
+
+    val PRESETS: List<ModelPreset> = listOf(
+        ModelPreset(
+            id = "nvidia/nemotron-3.5-lightning-30b-a3b",
+            label = "Nemotron 3.5 Lightning 30B",
+            supportsVision = false,
+        ),
+        ModelPreset(
+            id = "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            label = "Nemotron 3.5 Super VL 120B",
+            supportsVision = true,
+        ),
+        ModelPreset(
+            id = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            label = "Nemotron 3 Nano Omni 30B",
+            supportsVision = true,
+        ),
+        ModelPreset(
+            id = "nvidia/nemotron-3.5-bolt-e4b",
+            label = "Nemotron 3.5 Bolt E4B",
+            supportsVision = true,
+        ),
+        ModelPreset(
+            id = "mistralai/mistral-large-4-1t-a52b",
+            label = "Mistral Large 4",
+            supportsVision = false,
+        ),
+    )
+
     data class RouteDecision(
         val model: String,
         val isMultimodal: Boolean,

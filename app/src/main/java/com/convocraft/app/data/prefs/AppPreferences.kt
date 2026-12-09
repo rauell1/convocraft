@@ -51,6 +51,7 @@ class AppPreferences private constructor(private val context: Context) {
     companion object {
         private const val SECURE_PREFS_NAME = "convocraft_secure_prefs"
         private const val KEY_NVIDIA_API_KEY = "nvidia_api_key"
+        private const val MODEL_KEY_PREFIX = "model_api_key::"
 
         @Volatile
         private var INSTANCE: AppPreferences? = null
@@ -81,7 +82,11 @@ class AppPreferences private constructor(private val context: Context) {
         }
     }
 
-    // ---- API key (secure) ----
+    // ---- API keys (secure, global fallback + per-model overrides) ----
+
+    private fun modelKeyPrefName(modelId: String): String {
+        return MODEL_KEY_PREFIX + modelId.trim().lowercase()
+    }
 
     suspend fun setNvidiaApiKey(value: String) = withContext(Dispatchers.IO) {
         securePrefs.edit().putString(KEY_NVIDIA_API_KEY, value.trim()).apply()
@@ -91,10 +96,61 @@ class AppPreferences private constructor(private val context: Context) {
         securePrefs.getString(KEY_NVIDIA_API_KEY, "").orEmpty().trim()
     }
 
+    suspend fun setModelApiKey(modelId: String, value: String) {
+        val normalized = modelId.trim()
+        if (normalized.isBlank()) return
+        val trimmed = value.trim()
+        withContext(Dispatchers.IO) {
+            val editor = securePrefs.edit()
+            if (trimmed.isBlank()) {
+                editor.remove(modelKeyPrefName(normalized))
+            } else {
+                editor.putString(modelKeyPrefName(normalized), trimmed)
+            }
+            editor.apply()
+        }
+        refreshHasAnyApiKeyMarker()
+    }
+
+    suspend fun getModelApiKey(modelId: String): String = withContext(Dispatchers.IO) {
+        val normalized = modelId.trim()
+        if (normalized.isBlank()) return@withContext ""
+        securePrefs.getString(modelKeyPrefName(normalized), "").orEmpty().trim()
+    }
+
+    /**
+     * Resolves the API key for a given model: uses the model-specific key if assigned,
+     * otherwise falls back to the default global NVIDIA API key.
+     */
+    suspend fun getEffectiveApiKey(modelId: String): String = withContext(Dispatchers.IO) {
+        val normalized = modelId.trim()
+        if (normalized.isNotBlank()) {
+            val perModel = securePrefs.getString(modelKeyPrefName(normalized), "").orEmpty().trim()
+            if (perModel.isNotBlank()) return@withContext perModel
+        }
+        securePrefs.getString(KEY_NVIDIA_API_KEY, "").orEmpty().trim()
+    }
+
+    suspend fun getAllModelApiKeys(): Map<String, String> = withContext(Dispatchers.IO) {
+        securePrefs.all.entries
+            .filter { (k, v) -> k.startsWith(MODEL_KEY_PREFIX) && v is String && v.isNotBlank() }
+            .associate { (k, v) -> k.removePrefix(MODEL_KEY_PREFIX) to (v as String).trim() }
+    }
+
+    private suspend fun hasAnyStoredApiKey(): Boolean = withContext(Dispatchers.IO) {
+        val global = securePrefs.getString(KEY_NVIDIA_API_KEY, "").orEmpty().trim()
+        if (global.isNotBlank()) return@withContext true
+        securePrefs.all.entries.any { (k, v) ->
+            k.startsWith(MODEL_KEY_PREFIX) && v is String && v.isNotBlank()
+        }
+    }
+
+    private suspend fun refreshHasAnyApiKeyMarker() {
+        val hasAny = hasAnyStoredApiKey()
+        appContext.dataStore.edit { it[hasApiKeyKey] = hasAny }
+    }
+
     fun observeNvidiaApiKey(): Flow<String> {
-        // EncryptedSharedPreferences doesn't expose a Flow, so we mirror through DataStore
-        // by also storing a "has key" flag. For actual reads we go to secure storage.
-        // Simpler: expose a flow derived from a small DataStore marker updated on set.
         return observeHasApiKey().map { has ->
             if (has) getNvidiaApiKey() else ""
         }
@@ -103,20 +159,27 @@ class AppPreferences private constructor(private val context: Context) {
     private val hasApiKeyKey = booleanPreferencesKey("has_api_key")
 
     fun observeHasApiKey(): Flow<Boolean> = appContext.dataStore.data.map { prefs ->
-        prefs[hasApiKeyKey] ?: securePrefs.contains(KEY_NVIDIA_API_KEY) &&
-            !securePrefs.getString(KEY_NVIDIA_API_KEY, "").isNullOrBlank()
+        prefs[hasApiKeyKey] ?: hasAnyStoredApiKeySync()
+    }
+
+    private fun hasAnyStoredApiKeySync(): Boolean {
+        val global = securePrefs.getString(KEY_NVIDIA_API_KEY, "").orEmpty().trim()
+        if (global.isNotBlank()) return true
+        return securePrefs.all.entries.any { (k, v) ->
+            k.startsWith(MODEL_KEY_PREFIX) && v is String && v.isNotBlank()
+        }
     }
 
     suspend fun setNvidiaApiKeyAndMark(value: String) {
         setNvidiaApiKey(value)
-        appContext.dataStore.edit { it[hasApiKeyKey] = value.isNotBlank() }
+        refreshHasAnyApiKeyMarker()
     }
 
     suspend fun clearNvidiaApiKey() {
         withContext(Dispatchers.IO) {
             securePrefs.edit().remove(KEY_NVIDIA_API_KEY).apply()
         }
-        appContext.dataStore.edit { it[hasApiKeyKey] = false }
+        refreshHasAnyApiKeyMarker()
     }
 
     // ---- Non-sensitive settings ----
@@ -131,8 +194,7 @@ class AppPreferences private constructor(private val context: Context) {
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
-            hasApiKey = prefs[hasApiKeyKey] ?: securePrefs.contains(KEY_NVIDIA_API_KEY) &&
-                !securePrefs.getString(KEY_NVIDIA_API_KEY, "").isNullOrBlank(),
+            hasApiKey = prefs[hasApiKeyKey] ?: hasAnyStoredApiKeySync(),
         )
     }
 

@@ -28,6 +28,10 @@ data class SettingsUiState(
     val isTestingConnection: Boolean = false,
     val testConnectionMessage: String? = null,
     val testConnectionSuccess: Boolean = false,
+    val modelApiKeyInputs: Map<String, String> = emptyMap(),
+    val visibleModelKeyIds: Set<String> = emptySet(),
+    val testingModelId: String? = null,
+    val modelStatusMessages: Map<String, Pair<String, Boolean>> = emptyMap(),
     val isCheckingUpdate: Boolean = false,
     val updateMessage: String? = null,
     val availableUpdate: ReleaseInfo? = null,
@@ -52,11 +56,123 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
-        // Pre-fill the API key field once (masked by default in UI).
+        // Pre-fill the global and per-model API key fields once (masked by default in UI).
         viewModelScope.launch {
             val key = appPreferences.getNvidiaApiKey()
-            if (key.isNotBlank()) {
-                _uiState.update { it.copy(apiKeyInput = key) }
+            val perModelKeys = appPreferences.getAllModelApiKeys()
+            _uiState.update {
+                it.copy(
+                    apiKeyInput = key,
+                    modelApiKeyInputs = perModelKeys,
+                )
+            }
+        }
+    }
+
+    private fun normalizeModelKey(modelId: String): String = modelId.trim().lowercase()
+
+    fun onModelApiKeyChanged(modelId: String, value: String) {
+        val k = normalizeModelKey(modelId)
+        if (k.isBlank()) return
+        _uiState.update { state ->
+            state.copy(
+                modelApiKeyInputs = state.modelApiKeyInputs + (k to value),
+                modelStatusMessages = state.modelStatusMessages - k,
+            )
+        }
+    }
+
+    fun toggleModelApiKeyVisibility(modelId: String) {
+        val k = normalizeModelKey(modelId)
+        if (k.isBlank()) return
+        _uiState.update { state ->
+            val updated = if (k in state.visibleModelKeyIds) {
+                state.visibleModelKeyIds - k
+            } else {
+                state.visibleModelKeyIds + k
+            }
+            state.copy(visibleModelKeyIds = updated)
+        }
+    }
+
+    fun saveModelApiKey(modelId: String) {
+        val trimmedModel = modelId.trim()
+        val k = normalizeModelKey(trimmedModel)
+        if (k.isBlank()) return
+        val keyValue = _uiState.value.modelApiKeyInputs[k].orEmpty().trim()
+        viewModelScope.launch {
+            try {
+                appPreferences.setModelApiKey(trimmedModel, keyValue)
+                val msg = if (keyValue.isBlank()) {
+                    "Cleared custom key (will use default key)."
+                } else {
+                    "Saved key for ${trimmedModel.substringAfterLast('/')}."
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        modelApiKeyInputs = state.modelApiKeyInputs + (k to keyValue),
+                        modelStatusMessages = state.modelStatusMessages + (k to (msg to true)),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        modelStatusMessages = state.modelStatusMessages + (
+                            k to ("Couldn't save key: ${e.message ?: "unknown error"}" to false)
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun testModelConnection(modelId: String) {
+        val trimmedModel = modelId.trim()
+        val k = normalizeModelKey(trimmedModel)
+        if (k.isBlank()) return
+
+        viewModelScope.launch {
+            val perModelInput = _uiState.value.modelApiKeyInputs[k].orEmpty().trim()
+            if (perModelInput.isNotBlank()) {
+                appPreferences.setModelApiKey(trimmedModel, perModelInput)
+            }
+            val effectiveKey = perModelInput.ifBlank {
+                _uiState.value.apiKeyInput.trim().ifBlank { appPreferences.getEffectiveApiKey(trimmedModel) }
+            }
+            if (effectiveKey.isBlank()) {
+                _uiState.update { state ->
+                    state.copy(
+                        modelStatusMessages = state.modelStatusMessages + (
+                            k to ("Paste an API key for this model or set a default key below." to false)
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            _uiState.update { state ->
+                state.copy(
+                    testingModelId = k,
+                    modelStatusMessages = state.modelStatusMessages - k,
+                )
+            }
+            try {
+                val message = nvidiaApiClient.testConnection(apiKey = effectiveKey, model = trimmedModel)
+                _uiState.update { state ->
+                    state.copy(
+                        testingModelId = null,
+                        modelStatusMessages = state.modelStatusMessages + (k to (message to true)),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        testingModelId = null,
+                        modelStatusMessages = state.modelStatusMessages + (
+                            k to ((e.message ?: "Connection test failed.") to false)
+                        ),
+                    )
+                }
             }
         }
     }

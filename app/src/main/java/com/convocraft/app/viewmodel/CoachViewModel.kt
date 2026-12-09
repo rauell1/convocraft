@@ -216,10 +216,11 @@ class CoachViewModel(
 
         viewModelScope.launch {
             val settings = appPreferences.getSettings()
-            val apiKey = appPreferences.getNvidiaApiKey()
+            val route = ModelRouter.route(state.attachments, settings)
+            val apiKey = appPreferences.getEffectiveApiKey(route.model)
             if (apiKey.isBlank()) {
                 _uiState.update {
-                    it.copy(errorMessage = "Add your NVIDIA API key in Settings to generate replies.")
+                    it.copy(errorMessage = "Add an NVIDIA API key for ${friendlyModelName(route.model)} (or a default key) in Settings.")
                 }
                 return@launch
             }
@@ -231,7 +232,6 @@ class CoachViewModel(
                 val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
                 val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
 
-                val route = ModelRouter.route(state.attachments, settings)
                 val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
                 val userPrompt = PromptBuilder.buildUserPrompt(
                     mode = state.mode,
@@ -243,17 +243,15 @@ class CoachViewModel(
                     previousReply = null,
                 )
 
-                val result = nvidiaApiClient.generate(
-                    GenerationRequest(
-                        apiKey = apiKey,
-                        model = route.model,
-                        systemPrompt = systemPrompt,
-                        userPrompt = userPrompt,
-                        attachments = state.attachments,
-                        isMultimodal = route.isMultimodal,
-                        temperature = 0.72,
-                        maxTokens = 2200,
-                    ),
+                val result = generateWithOptionalFallback(
+                    settings = settings,
+                    route = route,
+                    primaryApiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    attachments = state.attachments,
+                    temperature = 0.72,
+                    maxTokens = 2200,
                 )
 
                 val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
@@ -299,10 +297,11 @@ class CoachViewModel(
 
         viewModelScope.launch {
             val settings = appPreferences.getSettings()
-            val apiKey = appPreferences.getNvidiaApiKey()
+            val route = ModelRouter.route(state.attachments, settings)
+            val apiKey = appPreferences.getEffectiveApiKey(route.model)
             if (apiKey.isBlank()) {
                 _uiState.update {
-                    it.copy(errorMessage = "Add your NVIDIA API key in Settings to generate replies.")
+                    it.copy(errorMessage = "Add an NVIDIA API key for ${friendlyModelName(route.model)} (or a default key) in Settings.")
                 }
                 return@launch
             }
@@ -314,7 +313,6 @@ class CoachViewModel(
                 val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
                 val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
 
-                val route = ModelRouter.route(state.attachments, settings)
                 val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
                 val userPrompt = PromptBuilder.buildUserPrompt(
                     mode = state.mode,
@@ -326,17 +324,15 @@ class CoachViewModel(
                     previousReply = option.replyText,
                 )
 
-                val result = nvidiaApiClient.generate(
-                    GenerationRequest(
-                        apiKey = apiKey,
-                        model = route.model,
-                        systemPrompt = systemPrompt,
-                        userPrompt = userPrompt,
-                        attachments = state.attachments,
-                        isMultimodal = route.isMultimodal,
-                        temperature = 0.68,
-                        maxTokens = 2200,
-                    ),
+                val result = generateWithOptionalFallback(
+                    settings = settings,
+                    route = route,
+                    primaryApiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    attachments = state.attachments,
+                    temperature = 0.68,
+                    maxTokens = 2200,
                 )
 
                 val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
@@ -485,6 +481,54 @@ class CoachViewModel(
             json.decodeFromString<List<String>>(raw)
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private suspend fun generateWithOptionalFallback(
+        settings: com.convocraft.app.data.prefs.AppSettings,
+        route: ModelRouter.RouteDecision,
+        primaryApiKey: String,
+        systemPrompt: String,
+        userPrompt: String,
+        attachments: List<AttachmentItem>,
+        temperature: Double,
+        maxTokens: Int,
+    ): com.convocraft.app.ai.GenerationResult {
+        return try {
+            nvidiaApiClient.generate(
+                GenerationRequest(
+                    apiKey = primaryApiKey,
+                    model = route.model,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    attachments = attachments,
+                    isMultimodal = route.isMultimodal,
+                    temperature = temperature,
+                    maxTokens = maxTokens,
+                ),
+            )
+        } catch (primaryError: NvidiaApiException) {
+            val fallbackModel = ModelRouter.fallbackTextModel(settings)
+            val canFallback = !route.isMultimodal &&
+                fallbackModel.isNotBlank() &&
+                !fallbackModel.equals(route.model, ignoreCase = true)
+            if (!canFallback) throw primaryError
+
+            val fallbackKey = appPreferences.getEffectiveApiKey(fallbackModel)
+            if (fallbackKey.isBlank()) throw primaryError
+
+            nvidiaApiClient.generate(
+                GenerationRequest(
+                    apiKey = fallbackKey,
+                    model = fallbackModel,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    attachments = attachments,
+                    isMultimodal = false,
+                    temperature = temperature,
+                    maxTokens = maxTokens,
+                ),
+            )
         }
     }
 

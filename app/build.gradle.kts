@@ -46,9 +46,9 @@ android {
         buildConfigField("String", "GITHUB_OWNER", "\"$githubOwner\"")
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         buildConfigField("String", "NIM_BASE_URL", "\"https://integrate.api.nvidia.com/v1\"")
-        buildConfigField("String", "DEFAULT_TEXT_MODEL", "\"nvidia/llama-3.3-nemotron-super-49b-v1\"")
-        buildConfigField("String", "DEFAULT_VISION_MODEL", "\"meta/llama-3.2-90b-vision-instruct\"")
-        buildConfigField("String", "FALLBACK_TEXT_MODEL", "\"meta/llama-3.1-8b-instruct\"")
+        buildConfigField("String", "DEFAULT_TEXT_MODEL", "\"nvidia/nemotron-3.5-lightning-30b-a3b\"")
+        buildConfigField("String", "DEFAULT_VISION_MODEL", "\"nvidia/nemotron-3.5-super-vl-120b-a12b\"")
+        buildConfigField("String", "FALLBACK_TEXT_MODEL", "\"nvidia/nemotron-3.5-bolt-e4b\"")
     }
 
     signingConfigs {
