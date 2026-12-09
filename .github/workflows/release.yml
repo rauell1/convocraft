@@ -51,7 +51,14 @@ jobs:
             VERSION_NAME="1.0.0-manual.${GITHUB_RUN_NUMBER}"
             TAG="v${VERSION_NAME}"
           fi
-          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          # Derive a deterministic, monotonic versionCode from SemVer (major*10000 + minor*100 + patch).
+          CORE_VER="${VERSION_NAME%%-*}"
+          IFS='.' read -r V_MAJOR V_MINOR V_PATCH _ <<< "${CORE_VER}"
+          if [[ "${V_MAJOR:-}" =~ ^[0-9]+$ && "${V_MINOR:-}" =~ ^[0-9]+$ && "${V_PATCH:-}" =~ ^[0-9]+$ ]]; then
+            VERSION_CODE=$(( 10#${V_MAJOR} * 10000 + 10#${V_MINOR} * 100 + 10#${V_PATCH} ))
+          else
+            VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -161,6 +168,7 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(steps.version.outputs.version_name, '-') }}
+          make_latest: ${{ contains(steps.version.outputs.version_name, '-') && 'false' || 'true' }}
           files: |
             release-artifacts/*
           body: |
@@ -169,13 +177,15 @@ jobs:
             AI-powered conversation coach for professional, business, email, and dating contexts.
 
             ### Downloads
-            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-arm64-v8a.apk** — recommended for most modern Android phones.
-            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-universal.apk** — works on all supported ABIs (larger download).
-            - **SHA256SUMS.txt** — verify your download.
+            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-arm64-v8a.apk**: recommended for most modern Android phones.
+            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-armeabi-v7a.apk**: for older 32-bit ARM Android devices.
+            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-universal.apk**: works on all supported ABIs (larger download).
+            - **SHA256SUMS.txt**: verify your download integrity.
 
             ### Notes
             - Requires Android 8.0 (API 26) or later.
             - Bring your own NVIDIA NIM API key (free tier available at https://build.nvidia.com).
+            - Future updates can be checked and downloaded directly inside Settings > App updates.
             - Signing mode: `${{ steps.signing.outputs.signed_with }}`.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

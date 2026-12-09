@@ -57,10 +57,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.convocraft.app.BuildConfig
 import com.convocraft.app.data.prefs.AppSettings
-import com.convocraft.app.ui.components.UpdateDialog
-import com.convocraft.app.updater.DownloadState
 import com.convocraft.app.updater.GitHubReleaseUpdater
-import com.convocraft.app.updater.ReleaseInfo
 import com.convocraft.app.viewmodel.SettingsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,33 +78,9 @@ fun SettingsScreen(
     onRedactPiiChanged: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onDismissUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-
-    if (uiState.showUpdateDialog && uiState.availableUpdate != null) {
-        UpdateDialog(
-            currentVersion = BuildConfig.VERSION_NAME,
-            release = uiState.availableUpdate,
-            downloadState = uiState.updateDownloadState,
-            onDownload = onDownloadUpdate,
-            onInstall = {
-                val file = uiState.downloadedApk
-                if (file != null) {
-                    if (!updater.canInstallPackages()) {
-                        context.startActivity(updater.unknownAppSourcesIntent())
-                    } else {
-                        context.startActivity(updater.installApk(file))
-                    }
-                } else if (uiState.updateDownloadState is DownloadState.Completed) {
-                    context.startActivity(updater.installApk(uiState.updateDownloadState.apkFile))
-                }
-            },
-            onDismiss = onDismissUpdateDialog,
-        )
-    }
 
     Column(
         modifier = modifier
@@ -378,6 +351,23 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(updater.openUrlIntent(updater.websiteUrl()))
+                            },
+                        ) {
+                            Text("Website")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(updater.openUrlIntent(updater.releasesPageUrl()))
+                            },
+                        ) {
+                            Text("Releases")
+                        }
+                    }
                 }
             }
 

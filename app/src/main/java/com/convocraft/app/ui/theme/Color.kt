@@ -2,7 +2,7 @@ package com.convocraft.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand palette — editorial teal + warm paper.
+// Brand palette: editorial teal + warm paper.
 val Ink = Color(0xFF142323)
 val InkMuted = Color(0xFF4A5C5A)
 val Paper = Color(0xFFFAF7F2)

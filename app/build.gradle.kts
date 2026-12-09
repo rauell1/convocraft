@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val githubOwner: String = providers.gradleProperty("githubOwner").orElse("YOUR_GITHUB_USERNAME").get()
+val githubOwner: String = providers.gradleProperty("githubOwner").orElse("rauell1").get()
 val githubRepo: String = providers.gradleProperty("githubRepo").orElse("convocraft").get()
 val releaseVersionName: String = providers.gradleProperty("versionName").orElse("1.0.0").get()
 val releaseVersionCode: Int = providers.gradleProperty("versionCode").orElse("1").get().toInt()

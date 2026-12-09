@@ -183,7 +183,7 @@ class CoachViewModel(
                 val info = buildString {
                     append("PDF attached: ${attachment.displayName}")
                     if (attachment.extractedText.isBlank() && attachment.renderedPagesBase64.isNotEmpty()) {
-                        append(" (scanned — using visual analysis)")
+                        append(" (scanned, using visual analysis)")
                     }
                 }
                 _uiState.update { state ->

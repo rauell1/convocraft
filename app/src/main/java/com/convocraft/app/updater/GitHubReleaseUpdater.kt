@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -148,6 +149,28 @@ class GitHubReleaseUpdater(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "ConvoCraft/${BuildConfig.VERSION_NAME}")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (response.code == 404) {
+                return fetchLatestStableFromList()
+            }
+            if (!response.isSuccessful) {
+                throw IOException("GitHub API error ${response.code}")
+            }
+            return json.decodeFromString(GitHubRelease.serializer(), body)
+        }
+    }
+
+    private fun fetchLatestStableFromList(): GitHubRelease? {
+        val url = "https://api.github.com/repos/$owner/$repo/releases?per_page=10"
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "ConvoCraft/${BuildConfig.VERSION_NAME}")
             .build()
 
@@ -157,7 +180,10 @@ class GitHubReleaseUpdater(
             if (!response.isSuccessful) {
                 throw IOException("GitHub API error ${response.code}")
             }
-            return json.decodeFromString(GitHubRelease.serializer(), body)
+            val releases = json.decodeFromString(ListSerializer(GitHubRelease.serializer()), body)
+            val stable = releases.filter { !it.draft && !it.prerelease }
+            return stable.firstOrNull { selectBestApkAsset(it.assets) != null }
+                ?: stable.firstOrNull()
         }
     }
 
@@ -191,6 +217,7 @@ class GitHubReleaseUpdater(
 
                 val total = body.contentLength().takeIf { it > 0 } ?: asset.size
                 var downloaded = 0L
+                var lastEmitTimeMs = 0L
 
                 temp.outputStream().use { out ->
                     body.byteStream().use { input ->
@@ -200,11 +227,21 @@ class GitHubReleaseUpdater(
                             if (read == -1) break
                             out.write(buffer, 0, read)
                             downloaded += read
-                            emit(DownloadState.Progress(downloaded, total))
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitTimeMs >= 120L || (total > 0 && downloaded >= total)) {
+                                lastEmitTimeMs = now
+                                emit(DownloadState.Progress(downloaded, total))
+                            }
                         }
                         out.flush()
                     }
                 }
+            }
+
+            if (!temp.exists() || temp.length() <= 0L) {
+                temp.delete()
+                emit(DownloadState.Failed("Downloaded APK is empty. Please try again."))
+                return@flow
             }
 
             if (target.exists()) target.delete()
@@ -243,6 +280,16 @@ class GitHubReleaseUpdater(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
+
+    fun openUrlIntent(url: String): Intent {
+        return Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun releasesPageUrl(): String = "https://github.com/$owner/$repo/releases"
+
+    fun websiteUrl(): String = "https://$owner.github.io/$repo/"
 
     fun selectBestApkAsset(assets: List<GitHubAsset>): GitHubAsset? {
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }

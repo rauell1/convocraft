@@ -205,7 +205,7 @@ object PromptBuilder {
                     val textSection = if (text.isNotBlank()) {
                         "Extracted text:\n$text"
                     } else {
-                        "Extracted text: (none or scanned document — rely on rendered page images)."
+                        "Extracted text: (none or scanned document; rely on rendered page images)."
                     }
                     parts += """
                         [${index + 1}] PDF/REPORT (${item.displayName}, ${item.pageCount} page(s), ${item.renderedPagesBase64.size} rendered for vision):

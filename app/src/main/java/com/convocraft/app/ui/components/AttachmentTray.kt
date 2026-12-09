@@ -228,7 +228,7 @@ private fun InfoPill(text: String) {
 }
 
 private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "—"
+    if (bytes <= 0) return "-"
     val kb = bytes / 1024.0
     val mb = kb / 1024.0
     return when {

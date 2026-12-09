@@ -102,7 +102,7 @@ class NvidiaApiClient {
                 if (attempt >= MAX_RETRIES) {
                     throw NvidiaApiException(
                         statusCode = 0,
-                        message = "The request timed out. The model may be busy — try again.",
+                        message = "The request timed out. The model may be busy, so please try again.",
                         isRetryable = true,
                     )
                 }

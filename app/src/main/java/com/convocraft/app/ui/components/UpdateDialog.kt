@@ -29,6 +29,7 @@ fun UpdateDialog(
     downloadState: DownloadState?,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
+    onOpenReleasePage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -147,8 +148,14 @@ fun UpdateDialog(
                 }
 
                 null -> {
-                    Button(onClick = onDownload, enabled = release.apkAsset != null) {
-                        Text("Download & install")
+                    if (release.apkAsset != null) {
+                        Button(onClick = onDownload) {
+                            Text("Download & install")
+                        }
+                    } else {
+                        Button(onClick = onOpenReleasePage) {
+                            Text("Open release page")
+                        }
                     }
                 }
             }

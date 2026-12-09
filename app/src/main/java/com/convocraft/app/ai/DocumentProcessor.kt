@@ -221,7 +221,7 @@ class DocumentProcessor(private val context: Context) {
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
         if (normalized.length <= MAX_PDF_TEXT_CHARS) return normalized
-        return normalized.take(MAX_PDF_TEXT_CHARS) + "\n\n[Text truncated for length — remaining pages were still rendered for visual analysis.]"
+        return normalized.take(MAX_PDF_TEXT_CHARS) + "\n\n[Text truncated for length; remaining pages were still rendered for visual analysis.]"
     }
 
     private fun queryPdfPageCount(uri: Uri): Int {

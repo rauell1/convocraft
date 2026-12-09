@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConvoCraft: AI Conversation Coach for Android</title>
+  <meta
+    name="description"
+    content="ConvoCraft is an Android AI conversation coach for workplace messages, business negotiations, emails, and dating. Supports text, chat screenshots, photos, and PDFs."
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">CC</span>
+        <span>ConvoCraft</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+        <a href="#setup">Setup</a>
+        <a href="https://github.com/rauell1/convocraft" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <span class="badge" id="version-badge">Android 8.0+ | Open Source</span>
+        <h1>Say the right thing, in the right tone.</h1>
+        <p class="lead">
+          ConvoCraft is a native Android AI conversation coach powered by NVIDIA NIM. Paste messages, share chat screenshots, or attach PDFs and reports to get three send-ready reply options with strategy notes and risk flags.
+        </p>
+        <div class="actions">
+          <a
+            id="primary-download-btn"
+            class="btn btn-primary"
+            href="https://github.com/rauell1/convocraft/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Download Latest APK
+          </a>
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/rauell1/convocraft/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            All Releases
+          </a>
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/rauell1/convocraft"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View Source
+          </a>
+        </div>
+        <div class="meta-strip">
+          <span>Kotlin + Jetpack Compose (Material 3)</span>
+          <span>Local Room History</span>
+          <span>Encrypted API Key Storage</span>
+          <span>In-App GitHub Releases Updater</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <h2 class="section-title">Built for real conversations</h2>
+        <p class="section-sub">
+          Four dedicated coaching modes, smart text and vision model routing, and privacy-first controls designed for everyday Android use.
+        </p>
+        <div class="grid">
+          <article class="card">
+            <span class="tag">4 Modes</span>
+            <h3>Context-aware coaching</h3>
+            <p>
+              Switch between Professional / Workplace, Business &amp; Negotiations, Formal &amp; Casual Emails, and Flirtatious / Dating with tailored tone sliders.
+            </p>
+          </article>
+          <article class="card">
+            <span class="tag">Multimodal</span>
+            <h3>Text, screenshots, and PDFs</h3>
+            <p>
+              Share directly from other apps via the Android Share Sheet. Extracts PDF text on-device and renders scanned pages for visual analysis.
+            </p>
+          </article>
+          <article class="card">
+            <span class="tag">3 Variants</span>
+            <h3>Safer, balanced, and bolder</h3>
+            <p>
+              Every generation includes three reply angles, "Why this works" coaching notes, risk flags, and one-tap refinements like Shorter, Bolder, or Softer.
+            </p>
+          </article>
+          <article class="card">
+            <span class="tag">Private</span>
+            <h3>On-device keys and PII redaction</h3>
+            <p>
+              Your NVIDIA API key is stored locally with AndroidX Security Crypto. Optional PII redaction masks emails, phone numbers, and IDs before sending.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="container">
+        <h2 class="section-title">Latest Release</h2>
+        <p class="section-sub">
+          Download the signed APK directly from GitHub Releases. ConvoCraft also checks for future updates automatically and lets you update inside Settings.
+        </p>
+
+        <div class="release-panel">
+          <div class="release-header">
+            <h3 class="release-version" id="release-title">Loading latest release...</h3>
+            <span class="release-date" id="release-date"></span>
+          </div>
+          <p id="release-summary" style="margin: 0; color: var(--ink-muted); font-size: 0.95rem;">
+            Fetching the latest build artifacts from GitHub Releases.
+          </p>
+          <div class="asset-list" id="asset-list">
+            <a
+              class="asset-card"
+              href="https://github.com/rauell1/convocraft/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="asset-name">Open GitHub Releases</span>
+              <span class="asset-meta">Download arm64-v8a, armeabi-v7a, or universal APK</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <div class="container">
+        <h2 class="section-title">Quick Setup</h2>
+        <p class="section-sub">
+          Get started in under two minutes with your own NVIDIA NIM API key.
+        </p>
+        <div class="steps">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h3>Install the APK</h3>
+            <p>
+              Download the <code>arm64-v8a</code> APK (or <code>universal</code> if unsure) and install it on Android 8.0 or later.
+            </p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h3>Get an NVIDIA API key</h3>
+            <p>
+              Sign in at <a href="https://build.nvidia.com" target="_blank" rel="noopener noreferrer">build.nvidia.com</a> and generate an <code>nvapi-</code> key.
+            </p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h3>Save and test in Settings</h3>
+            <p>
+              Open ConvoCraft, go to Settings, paste your key, tap Save, and run Test connection.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>ConvoCraft for Android</span>
+      <span>
+        <a href="https://github.com/rauell1/convocraft" target="_blank" rel="noopener noreferrer">Repository</a>
+        &nbsp;|&nbsp;
+        <a href="https://github.com/rauell1/convocraft/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        &nbsp;|&nbsp;
+        <a href="https://github.com/rauell1/convocraft/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const owner = "rauell1";
+      const repo = "convocraft";
+      const latestApi = "https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest";
+      const releasesPage = "https://github.com/" + owner + "/" + repo + "/releases";
+
+      function formatSize(bytes) {
+        if (!bytes || bytes <= 0) return "";
+        const mb = bytes / (1024 * 1024);
+        if (mb >= 1) return mb.toFixed(1) + " MB";
+        return Math.round(bytes / 1024) + " KB";
+      }
+
+      function describeAsset(name) {
+        const lower = name.toLowerCase();
+        if (lower.includes("arm64-v8a")) return "Recommended for most modern Android phones";
+        if (lower.includes("armeabi-v7a")) return "For older 32-bit ARM Android devices";
+        if (lower.includes("universal")) return "Works on all supported Android ABIs";
+        if (lower.includes("sha256")) return "SHA-256 checksums for verification";
+        return "Release artifact";
+      }
+
+      function renderFallback() {
+        document.getElementById("release-title").textContent = "ConvoCraft Releases";
+        document.getElementById("release-summary").textContent =
+          "Visit GitHub Releases to download the latest signed Android APK and checksums.";
+      }
+
+      fetch(latestApi, { headers: { Accept: "application/vnd.github+json" } })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (release) {
+          const tag = release.tag_name || "Latest";
+          document.getElementById("version-badge").textContent = "Latest " + tag + " | Android 8.0+";
+          document.getElementById("release-title").textContent = release.name || ("ConvoCraft " + tag);
+
+          if (release.published_at) {
+            const d = new Date(release.published_at);
+            document.getElementById("release-date").textContent =
+              "Published " + d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+          }
+
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          const arm64 = assets.find(function (a) {
+            return a.name.toLowerCase().includes("arm64-v8a") && a.name.toLowerCase().endsWith(".apk");
+          });
+          const universal = assets.find(function (a) {
+            return a.name.toLowerCase().includes("universal") && a.name.toLowerCase().endsWith(".apk");
+          });
+          const primary = arm64 || universal;
+          if (primary) {
+            const btn = document.getElementById("primary-download-btn");
+            btn.href = primary.browser_download_url;
+            btn.textContent = "Download " + tag + " APK (" + formatSize(primary.size) + ")";
+          }
+
+          document.getElementById("release-summary").textContent =
+            "Signed release builds ready to install. Future updates are detected automatically inside the app.";
+
+          const container = document.getElementById("asset-list");
+          if (assets.length > 0) {
+            container.innerHTML = "";
+            assets.forEach(function (asset) {
+              const link = document.createElement("a");
+              link.className = "asset-card";
+              link.href = asset.browser_download_url;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+
+              const nameEl = document.createElement("span");
+              nameEl.className = "asset-name";
+              nameEl.textContent = asset.name;
+
+              const metaEl = document.createElement("span");
+              metaEl.className = "asset-meta";
+              const sizeStr = formatSize(asset.size);
+              metaEl.textContent = describeAsset(asset.name) + (sizeStr ? " (" + sizeStr + ")" : "");
+
+              link.appendChild(nameEl);
+              link.appendChild(metaEl);
+              container.appendChild(link);
+            });
+          } else {
+            const fallbackLink = container.querySelector("a");
+            if (fallbackLink) fallbackLink.href = release.html_url || releasesPage;
+          }
+        })
+        .catch(renderFallback);
+    })();
+  </script>
+</body>
+</html>

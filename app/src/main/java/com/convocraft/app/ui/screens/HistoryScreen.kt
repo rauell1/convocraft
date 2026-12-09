@@ -263,7 +263,7 @@ private fun HistorySessionCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = session.userInput.ifBlank { "(No text input — attachment-based session)" },
+                text = session.userInput.ifBlank { "(No text input, attachment-based session)" },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = if (expanded) 8 else 3,

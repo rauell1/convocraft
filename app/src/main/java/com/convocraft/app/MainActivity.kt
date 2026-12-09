@@ -29,11 +29,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.convocraft.app.ui.components.UpdateDialog
 import com.convocraft.app.ui.navigation.AppTab
 import com.convocraft.app.ui.screens.CoachScreen
 import com.convocraft.app.ui.screens.HistoryScreen
 import com.convocraft.app.ui.screens.SettingsScreen
 import com.convocraft.app.ui.theme.ConvoCraftTheme
+import com.convocraft.app.updater.DownloadState
 import com.convocraft.app.viewmodel.CoachViewModel
 import com.convocraft.app.viewmodel.CoachViewModelFactory
 import com.convocraft.app.viewmodel.HistoryViewModel
@@ -205,6 +207,48 @@ private fun ConvoCraftAppRoot(
         ),
     )
 
+    val context = LocalContext.current
+    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+    // Throttled automatic update check once every 24 hours on launch.
+    LaunchedEffect(Unit) {
+        val currentSettings = container.appPreferences.getSettings()
+        val now = System.currentTimeMillis()
+        val oneDayMs = 24L * 60L * 60L * 1000L
+        if (container.githubReleaseUpdater.isConfigured() &&
+            (now - currentSettings.lastUpdateCheckMs) >= oneDayMs
+        ) {
+            settingsViewModel.checkForUpdates(manual = false)
+        }
+    }
+
+    if (settingsUiState.showUpdateDialog && settingsUiState.availableUpdate != null) {
+        val updater = settingsViewModel.getUpdater()
+        val release = settingsUiState.availableUpdate!!
+        UpdateDialog(
+            currentVersion = BuildConfig.VERSION_NAME,
+            release = release,
+            downloadState = settingsUiState.updateDownloadState,
+            onDownload = settingsViewModel::downloadUpdate,
+            onInstall = {
+                val file = settingsUiState.downloadedApk
+                    ?: (settingsUiState.updateDownloadState as? DownloadState.Completed)?.apkFile
+                if (file != null) {
+                    if (!updater.canInstallPackages()) {
+                        context.startActivity(updater.unknownAppSourcesIntent())
+                    } else {
+                        context.startActivity(updater.installApk(file))
+                    }
+                }
+            },
+            onOpenReleasePage = {
+                val targetUrl = release.htmlUrl.ifBlank { updater.releasesPageUrl() }
+                context.startActivity(updater.openUrlIntent(targetUrl))
+            },
+            onDismiss = settingsViewModel::dismissUpdateDialog,
+        )
+    }
+
     // Consume share intents from the system share sheet.
     LaunchedEffect(incomingShare?.id) {
         val share = incomingShare ?: return@LaunchedEffect
@@ -317,7 +361,6 @@ private fun ConvoCraftAppRoot(
 
             composable(AppTab.SETTINGS.route) {
                 val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
-                val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
                 SettingsScreen(
                     settings = settings,
                     uiState = settingsUiState,
@@ -334,8 +377,6 @@ private fun ConvoCraftAppRoot(
                     onRedactPiiChanged = settingsViewModel::setRedactPii,
                     onCheckForUpdates = { settingsViewModel.checkForUpdates(manual = true) },
                     onOpenUpdateDialog = settingsViewModel::openUpdateDialog,
-                    onDownloadUpdate = settingsViewModel::downloadUpdate,
-                    onDismissUpdateDialog = settingsViewModel::dismissUpdateDialog,
                 )
             }
         }

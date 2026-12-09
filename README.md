@@ -1,15 +1,18 @@
 # ConvoCraft
 
-**ConvoCraft** is a production-ready Android app that helps you craft better real-life replies. It acts as an AI conversation coach across:
+**ConvoCraft** is an Android AI conversation coach that helps you craft better real-life replies across four contexts:
 
-- **Professional / Workplace** — colleagues, managers, clients, HR
-- **Business & Negotiations** — pricing, vendors, partnerships, deals
-- **Formal & Casual Emails** — structured, send-ready drafts
-- **Flirtatious / Dating** — playful, respectful, consent-aware replies
+- **Professional / Workplace**: colleagues, managers, clients, and HR
+- **Business & Negotiations**: pricing, vendors, partnerships, and deals
+- **Formal & Casual Emails**: structured, send-ready drafts
+- **Flirtatious / Dating**: playful, respectful, consent-aware replies
 
 ConvoCraft accepts **pasted/typed messages, chat screenshots, photos, PDFs, and long reports**. It analyzes the context and generates three ready-to-send reply options with tone labels, strategy notes, and risk flags.
 
 Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA NIM**.
+
+- **Website**: [rauell1.github.io/convocraft](https://rauell1.github.io/convocraft/)
+- **Latest Download**: [GitHub Releases](https://github.com/rauell1/convocraft/releases/latest)
 
 ---
 
@@ -18,24 +21,24 @@ Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA 
 - **4 conversation modes** with mode-specific coaching and tone presets.
 - **Multimodal input**: paste text, attach screenshots/photos, or share PDFs/reports.
 - **Smart model routing**:
-  - Text-only drafts → fast text model (Lightning 30B class, configurable).
-  - Screenshots/images/PDFs/reports → multimodal vision model (Super VL 120B class, configurable).
-- **3 reply variants per generation** (safer / balanced / bolder angles) with:
-  - copy/share actions
+  - Text-only drafts use a fast text model (configurable in Settings).
+  - Screenshots, images, PDFs, and reports use a multimodal vision model (configurable in Settings).
+- **3 reply variants per generation** (safer, balanced, and bolder angles) with:
+  - one-tap copy and share actions
   - refine actions: *Shorter*, *Bolder*, *Softer*, and more
   - "Why this works" strategy note
-  - risk/assumption flags
-- **Tone controls**: preset + warmth, directness, length, and playfulness sliders.
+  - risk and assumption flags
+- **Tone controls**: preset selector plus warmth, directness, length, and playfulness sliders.
 - **PDF + report support**:
   - on-device text extraction (PDFBox-Android)
-  - native page rendering (Android `PdfRenderer`) for scanned/visual PDFs
+  - native page rendering (Android `PdfRenderer`) for scanned or visual PDFs
   - hybrid text + vision analysis
-- **Local history** (Room): saved sessions, favorites, search, continue-thread.
+- **Local history** (Room): saved sessions, favorites, search, and continue-thread.
 - **Privacy controls**: optional local PII redaction (emails, phone numbers, card numbers, common IDs) before sending text to the model.
-- **Secure key storage**: NVIDIA API key stored with AndroidX Security Crypto (Keystore-backed encrypted storage).
-- **Android Share Sheet support**: share text, images, or PDFs directly into ConvoCraft.
-- **In-app updater**: checks GitHub Releases, downloads the right APK, and launches install.
-- **CI/CD**: GitHub Actions builds debug APKs on push/PR and publishes signed release APKs on tags.
+- **Secure key storage**: NVIDIA API key stored with AndroidX Security Crypto (`EncryptedSharedPreferences` backed by Android Keystore).
+- **Android Share Sheet support**: share text, images, or PDFs directly into ConvoCraft from any app.
+- **In-app updater**: automatically checks GitHub Releases (and supports manual checks in Settings), picks the right ABI APK for your device, downloads it with progress tracking, and launches Android package install.
+- **CI/CD**: GitHub Actions builds and tests debug APKs on push/PR, publishes signed release APKs on `v*` tags, and deploys the GitHub Pages site from `docs/`.
 
 ---
 
@@ -48,7 +51,7 @@ Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA 
 | Navigation | Navigation Compose (3-tab bottom nav) |
 | Local DB | Room (sessions, replies, personas) |
 | Preferences | DataStore Preferences |
-| Secret storage | AndroidX Security Crypto (EncryptedSharedPreferences) |
+| Secret storage | AndroidX Security Crypto (`EncryptedSharedPreferences`) |
 | Networking | OkHttp |
 | JSON | Kotlinx Serialization |
 | AI API | NVIDIA NIM OpenAI-compatible Chat Completions (`/v1/chat/completions`) |
@@ -66,45 +69,55 @@ Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA 
 ```text
 convocraft/
 ├── .github/workflows/
-│   ├── ci.yml                      # Builds & verifies Debug APK on every push/PR
+│   ├── ci.yml                      # Builds & tests Debug APK on every push/PR
+│   ├── pages.yml                   # Deploys the static site in docs/ to GitHub Pages
 │   └── release.yml                 # Builds signed APKs + SHA256SUMS + publishes GitHub Release
+├── docs/
+│   ├── index.html                  # GitHub Pages landing & live release download page
+│   ├── styles.css
+│   └── .nojekyll
 ├── gradle/
 │   └── libs.versions.toml          # Centralized dependency version catalog
 ├── app/
 │   ├── build.gradle.kts
 │   ├── proguard-rules.pro
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── res/
-│       │   ├── drawable/                # Vector launcher icons (no binary PNGs)
-│       │   ├── mipmap-anydpi-v26/       # Adaptive icon XMLs
-│       │   ├── values/                  # strings.xml, themes.xml
-│       │   └── xml/                     # file_paths.xml, backup rules
-│       └── java/com/convocraft/app/
-│           ├── ConvoCraftApp.kt
-│           ├── MainActivity.kt
-│           ├── data/
-│           │   ├── db/                  # Room entities, DAOs, database
-│           │   ├── prefs/               # DataStore + secure API key storage
-│           │   └── model/               # ConversationMode, AttachmentItem, ReplyOption
-│           ├── ai/
-│           │   ├── NvidiaApiClient.kt   # NVIDIA NIM chat completions client
-│           │   ├── ModelRouter.kt       # Text vs vision model routing
-│           │   ├── PromptBuilder.kt     # Mode-specific prompts + JSON schema
-│           │   └── DocumentProcessor.kt # Image/PDF processing
-│           ├── privacy/
-│           │   └── PiiRedactor.kt       # Local regex PII redaction
-│           ├── updater/
-│           │   └── GitHubReleaseUpdater.kt
-│           ├── ui/
-│           │   ├── theme/
-│           │   ├── navigation/
-│           │   ├── screens/
-│           │   └── components/
-│           └── viewmodel/
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── res/
+│       │   │   ├── drawable/                # Vector launcher icons (no binary PNGs)
+│       │   │   ├── mipmap-anydpi-v26/       # Adaptive icon XMLs
+│       │   │   ├── values/                  # strings.xml, themes.xml
+│       │   │   └── xml/                     # file_paths.xml, backup rules
+│       │   └── java/com/convocraft/app/
+│       │       ├── ConvoCraftApp.kt
+│       │       ├── MainActivity.kt
+│       │       ├── data/
+│       │       │   ├── db/                  # Room entities, DAOs, database
+│       │       │   ├── prefs/               # DataStore + secure API key storage
+│       │       │   └── model/               # ConversationMode, AttachmentItem, ReplyOption
+│       │       ├── ai/
+│       │       │   ├── NvidiaApiClient.kt   # NVIDIA NIM chat completions client
+│       │       │   ├── ModelRouter.kt       # Text vs vision model routing
+│       │       │   ├── PromptBuilder.kt     # Mode-specific prompts + JSON schema
+│       │       │   └── DocumentProcessor.kt # Image/PDF processing
+│       │       ├── privacy/
+│       │       │   └── PiiRedactor.kt       # Local regex PII redaction
+│       │       ├── updater/
+│       │       │   └── GitHubReleaseUpdater.kt
+│       │       ├── ui/
+│       │       │   ├── theme/
+│       │       │   ├── navigation/
+│       │       │   ├── screens/
+│       │       │   └── components/
+│       │       └── viewmodel/
+│       └── test/
+│           └── java/com/convocraft/app/
+│               └── updater/GitHubReleaseUpdaterTest.kt
 ├── settings.gradle.kts
 ├── build.gradle.kts
 ├── gradle.properties
+├── LICENSE
 └── README.md
 ```
 
@@ -112,86 +125,104 @@ convocraft/
 
 ## Getting started
 
-### 1. Get an NVIDIA API key
+### 1. Download and install
 
-1. Create/sign in at [build.nvidia.com](https://build.nvidia.com).
+1. Download the latest APK from [rauell1.github.io/convocraft](https://rauell1.github.io/convocraft/) or [GitHub Releases](https://github.com/rauell1/convocraft/releases/latest):
+   - `ConvoCraft-vX.Y.Z-arm64-v8a.apk` (recommended for most modern Android phones)
+   - `ConvoCraft-vX.Y.Z-armeabi-v7a.apk` (for older 32-bit ARM devices)
+   - `ConvoCraft-vX.Y.Z-universal.apk` (works on all supported ABIs)
+2. Install the APK on Android 8.0 (API 26) or newer.
+
+### 2. Get an NVIDIA API key
+
+1. Create or sign in at [build.nvidia.com](https://build.nvidia.com).
 2. Generate an API key (`nvapi-...`).
-3. Open ConvoCraft → **Settings** → paste your key → **Save** → **Test connection**.
+3. Open ConvoCraft, go to **Settings**, paste your key, tap **Save**, and tap **Test connection**.
 
 The key is stored locally in encrypted storage on your device.
 
-### 2. Build locally
+### 3. Updating to future releases
+
+ConvoCraft checks GitHub Releases automatically once per day on launch, and you can also check manually at any time under **Settings > App updates**.
+
+When a newer version is published:
+1. ConvoCraft shows the update dialog with release notes.
+2. Tap **Download & install** to fetch the matching ABI APK directly from GitHub Releases.
+3. Grant "Install unknown apps" permission if prompted by Android, then confirm the update.
+
+---
+
+## Building locally
 
 Prerequisites:
-- Android Studio (Ladybug+ recommended) or Android SDK + JDK 17
-- Gradle 8.10.2 (or use the system Gradle installed by your IDE)
+- Android Studio (Ladybug or newer recommended) or Android SDK + JDK 17
+- Gradle 8.10.2 (or the Gradle installation managed by your IDE)
 
 ```bash
-# Debug build (uses the Gradle installed on your system)
+# Debug build
 gradle :app:assembleDebug
+
+# Unit tests
+gradle :app:testDebugUnitTest
 
 # Release build (signed with debug key unless keystore.properties is provided)
 gradle :app:assembleRelease
 ```
 
-> This repository intentionally does **not** commit `gradle-wrapper.jar` (binary-free policy). The GitHub Actions workflows install Gradle via `gradle/actions/setup-gradle@v4`.
+> This repository intentionally does **not** commit `gradle-wrapper.jar` (binary-free policy). GitHub Actions installs Gradle via `gradle/actions/setup-gradle@v4`.
 
-### 3. GitHub Actions
+---
 
-- **CI** (`.github/workflows/ci.yml`): runs on push/PR, builds and uploads debug APKs.
-- **Release** (`.github/workflows/release.yml`): runs on `v*` tags (or manual dispatch), builds signed APKs, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
+## Releases & CI/CD
 
-#### Release signing secrets (recommended)
+- **CI** (`.github/workflows/ci.yml`): runs on push and PR, builds debug APKs, runs unit tests, and uploads debug APK artifacts.
+- **Release** (`.github/workflows/release.yml`): runs on `v*` tags (or manual dispatch), derives a monotonic SemVer `versionCode`, builds signed release APKs (`arm64-v8a`, `armeabi-v7a`, `universal`), generates `SHA256SUMS.txt`, and publishes a GitHub Release marked as Latest.
+- **Pages** (`.github/workflows/pages.yml`): deploys `docs/` to GitHub Pages whenever `docs/` changes on `main`.
 
-For stable OTA updates, configure these repository secrets:
+### Release signing secrets
+
+For seamless in-place APK updates across releases, the repository uses a persistent signing keystore stored in GitHub Actions secrets:
 
 | Secret | Description |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `.jks` keystore |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `.jks` release keystore |
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_ALIAS` | Key alias |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
-If secrets are not set, the release workflow generates a temporary CI keystore so the build still produces a signed APK (but updates won't be installable over previous CI-signed builds).
-
-#### Create a release
+### Publishing a new release
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
-The workflow will publish:
-- `ConvoCraft-v1.0.0-arm64-v8a.apk` (recommended for most phones)
-- `ConvoCraft-v1.0.0-universal.apk`
+The release workflow automatically builds and attaches:
+- `ConvoCraft-v1.0.1-arm64-v8a.apk`
+- `ConvoCraft-v1.0.1-armeabi-v7a.apk`
+- `ConvoCraft-v1.0.1-universal.apk`
 - `SHA256SUMS.txt`
 
 ---
 
 ## Configuration
 
-`gradle.properties` contains defaults that can be overridden at build time:
+`gradle.properties` contains repository and version defaults that can be overridden at build time:
 
 ```properties
 versionName=1.0.0
 versionCode=1
-githubOwner=YOUR_GITHUB_USERNAME
+githubOwner=rauell1
 githubRepo=convocraft
 ```
 
-GitHub Actions overrides owner/repo automatically:
+GitHub Actions passes owner, repo, version name, and version code automatically during builds.
 
-```bash
--PgithubOwner=${{ github.repository_owner }} -PgithubRepo=${{ github.event.repository.name }}
-```
-
-Default model IDs (also configurable in-app under Settings):
+Default NVIDIA NIM model IDs (configurable in-app under **Settings**):
 
 - Text model: `nvidia/llama-3.3-nemotron-super-49b-v1`
 - Vision model: `meta/llama-3.2-90b-vision-instruct`
 - Fallback text model: `meta/llama-3.1-8b-instruct`
-
-You can replace these with any compatible NVIDIA NIM model IDs available to your account.
 
 ---
 
@@ -199,7 +230,7 @@ You can replace these with any compatible NVIDIA NIM model IDs available to your
 
 - Your NVIDIA API key is stored locally using AndroidX Security Crypto.
 - Conversation history is stored locally in Room on your device.
-- When PII redaction is enabled, ConvoCraft masks common sensitive patterns (emails, phone numbers, card numbers, IDs/IBAN-like values) in text before sending.
+- When PII redaction is enabled, ConvoCraft masks common sensitive patterns (emails, phone numbers, card numbers, and ID/IBAN-like values) in text before sending.
 - Images and rendered PDF pages are sent to the selected vision model when visual analysis is needed.
 - No analytics SDKs or third-party tracking are included.
 
@@ -218,4 +249,4 @@ This repository is intentionally text-only:
 
 ## License
 
-Add your preferred license before distributing.
+MIT License. See [LICENSE](LICENSE) for details.
