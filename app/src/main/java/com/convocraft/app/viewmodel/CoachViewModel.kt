@@ -243,6 +243,14 @@ class CoachViewModel(
                     previousReply = null,
                 )
 
+                val startedMs = System.currentTimeMillis()
+                val maxTokens = when {
+                    !settings.fastMode -> 2200
+                    route.isMultimodal -> 1200
+                    state.tone.length >= 75 -> 1300
+                    else -> 1024
+                }
+
                 val result = generateWithOptionalFallback(
                     settings = settings,
                     route = route,
@@ -250,9 +258,10 @@ class CoachViewModel(
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
                     attachments = state.attachments,
-                    temperature = 0.72,
-                    maxTokens = 2200,
+                    temperature = 0.7,
+                    maxTokens = maxTokens,
                 )
+                val elapsedSec = (System.currentTimeMillis() - startedMs) / 1000.0
 
                 val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
                 persistSession(
@@ -269,7 +278,12 @@ class CoachViewModel(
                         contextSummary = result.response.contextSummary,
                         lastModelUsed = result.modelUsed,
                         activeSessionId = sessionId,
-                        infoMessage = "Drafted ${result.response.options.size} options using ${friendlyModelName(result.modelUsed)}.",
+                        infoMessage = String.format(
+                            "Drafted %d options using %s (%.1fs).",
+                            result.response.options.size,
+                            friendlyModelName(result.modelUsed),
+                            elapsedSec,
+                        ),
                     )
                 }
             } catch (e: NvidiaApiException) {
@@ -324,6 +338,9 @@ class CoachViewModel(
                     previousReply = option.replyText,
                 )
 
+                val startedMs = System.currentTimeMillis()
+                val maxTokens = if (settings.fastMode) 960 else 1800
+
                 val result = generateWithOptionalFallback(
                     settings = settings,
                     route = route,
@@ -331,9 +348,10 @@ class CoachViewModel(
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
                     attachments = state.attachments,
-                    temperature = 0.68,
-                    maxTokens = 2200,
+                    temperature = 0.65,
+                    maxTokens = maxTokens,
                 )
+                val elapsedSec = (System.currentTimeMillis() - startedMs) / 1000.0
 
                 val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
                 persistSession(
@@ -350,7 +368,11 @@ class CoachViewModel(
                         contextSummary = result.response.contextSummary.ifBlank { it.contextSummary },
                         lastModelUsed = result.modelUsed,
                         activeSessionId = sessionId,
-                        infoMessage = "Refined draft (${instruction.substringBefore('.')}).",
+                        infoMessage = String.format(
+                            "Refined draft (%s) in %.1fs.",
+                            instruction.substringBefore('.'),
+                            elapsedSec,
+                        ),
                     )
                 }
             } catch (e: NvidiaApiException) {
@@ -505,6 +527,7 @@ class CoachViewModel(
                     isMultimodal = route.isMultimodal,
                     temperature = temperature,
                     maxTokens = maxTokens,
+                    fastMode = settings.fastMode,
                 ),
             )
         } catch (primaryError: NvidiaApiException) {
@@ -527,6 +550,7 @@ class CoachViewModel(
                     isMultimodal = false,
                     temperature = temperature,
                     maxTokens = maxTokens,
+                    fastMode = settings.fastMode,
                 ),
             )
         }

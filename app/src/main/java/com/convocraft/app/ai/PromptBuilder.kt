@@ -117,22 +117,22 @@ object PromptBuilder {
             - Respect privacy: do not repeat sensitive numbers/IDs unnecessarily.
 
             OUTPUT FORMAT (STRICT):
-            Return ONLY valid JSON (no markdown fences, no commentary) matching this exact schema:
+            Return ONLY valid compact JSON (no markdown fences, no commentary, no extra text) matching this exact schema:
             {
-              "contextSummary": "One short sentence summarizing the situation and the goal.",
+              "contextSummary": "One concise sentence (max 15 words) summarizing the situation.",
               "options": [
                 {
-                  "toneLabel": "Short label for this variant",
-                  "replyText": "The full reply the user can copy/send.",
-                  "strategyNote": "1-2 sentences explaining why this works.",
-                  "riskFlags": ["Optional short risk/assumption flags"]
+                  "toneLabel": "2-3 word label",
+                  "replyText": "The full send-ready reply.",
+                  "strategyNote": "One crisp sentence explaining why this works.",
+                  "riskFlags": ["Optional short flag"]
                 }
               ]
             }
 
-            Generate exactly 3 options with meaningfully different angles (e.g., safer, balanced, bolder) unless the user explicitly asks for one.
-            Each replyText must be ready to send.
-            riskFlags should be an empty array when there are no meaningful risks.
+            Generate exactly 3 distinct options (safer, balanced, bolder) unless asked for one.
+            Keep strategyNote brief (1 sentence) and riskFlags empty unless there is a real risk.
+            Each replyText must be natural and ready to send.
         """.trimIndent()
     }
 

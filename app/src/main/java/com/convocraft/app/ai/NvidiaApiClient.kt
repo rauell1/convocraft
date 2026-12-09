@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -44,7 +45,8 @@ data class GenerationRequest(
     val attachments: List<AttachmentItem>,
     val isMultimodal: Boolean,
     val temperature: Double = 0.7,
-    val maxTokens: Int = 2200,
+    val maxTokens: Int = 1024,
+    val fastMode: Boolean = true,
 )
 
 data class GenerationResult(
@@ -71,7 +73,9 @@ class NvidiaApiClient {
     }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
+        .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .callTimeout(120, TimeUnit.SECONDS)
@@ -135,8 +139,9 @@ class NvidiaApiClient {
     }
 
     suspend fun testConnection(apiKey: String, model: String): String = withContext(Dispatchers.IO) {
+        val resolvedModel = model.ifBlank { BuildConfig.DEFAULT_TEXT_MODEL }
         val requestBody = buildJsonObject {
-            put("model", model.ifBlank { BuildConfig.DEFAULT_TEXT_MODEL })
+            put("model", resolvedModel)
             put("messages", buildJsonArray {
                 add(buildJsonObject {
                     put("role", "user")
@@ -146,6 +151,11 @@ class NvidiaApiClient {
             put("max_tokens", 8)
             put("temperature", 0)
             put("stream", false)
+            if (supportsThinkingToggle(resolvedModel)) {
+                put("chat_template_kwargs", buildJsonObject {
+                    put("enable_thinking", false)
+                })
+            }
         }
 
         val httpRequest = Request.Builder()
@@ -173,8 +183,11 @@ class NvidiaApiClient {
         }
     }
 
-    private fun executeOnce(request: GenerationRequest): GenerationResult {
-        val payload = buildPayload(request)
+    private fun executeOnce(
+        request: GenerationRequest,
+        includeThinkingKwargs: Boolean = true,
+    ): GenerationResult {
+        val payload = buildPayload(request, includeThinkingKwargs = includeThinkingKwargs)
         val httpRequest = Request.Builder()
             .url("${BuildConfig.NIM_BASE_URL}/chat/completions")
             .addHeader("Authorization", "Bearer ${request.apiKey.trim()}")
@@ -185,6 +198,14 @@ class NvidiaApiClient {
         client.newCall(httpRequest).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                // If an endpoint rejects chat_template_kwargs, retry once without it.
+                if (includeThinkingKwargs &&
+                    request.fastMode &&
+                    supportsThinkingToggle(request.model) &&
+                    (response.code == 400 || response.code == 422)
+                ) {
+                    return executeOnce(request, includeThinkingKwargs = false)
+                }
                 throw NvidiaApiException(
                     statusCode = response.code,
                     message = friendlyApiError(response.code, body),
@@ -210,7 +231,15 @@ class NvidiaApiClient {
         }
     }
 
-    private fun buildPayload(request: GenerationRequest): JsonObject {
+    private fun supportsThinkingToggle(model: String): Boolean {
+        val lower = model.lowercase()
+        return lower.contains("nemotron") || lower.contains("qwen") || lower.contains("deepseek")
+    }
+
+    private fun buildPayload(
+        request: GenerationRequest,
+        includeThinkingKwargs: Boolean = true,
+    ): JsonObject {
         return buildJsonObject {
             put("model", request.model)
             put("messages", buildJsonArray {
@@ -221,9 +250,14 @@ class NvidiaApiClient {
                 add(buildUserMessage(request))
             })
             put("temperature", request.temperature)
-            put("top_p", 0.95)
+            put("top_p", 0.9)
             put("max_tokens", request.maxTokens)
             put("stream", false)
+            if (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)) {
+                put("chat_template_kwargs", buildJsonObject {
+                    put("enable_thinking", false)
+                })
+            }
         }
     }
 
@@ -244,7 +278,7 @@ class NvidiaApiClient {
                             put("type", "image_url")
                             put("image_url", buildJsonObject {
                                 put("url", dataUrl)
-                                put("detail", "high")
+                                put("detail", if (request.fastMode) "auto" else "high")
                             })
                         })
                     }
@@ -309,7 +343,8 @@ class NvidiaApiClient {
     }
 
     fun parseReplyResponse(raw: String): AiReplyResponse {
-        val cleaned = stripCodeFences(raw).trim()
+        val withoutThink = raw.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
+        val cleaned = stripCodeFences(withoutThink).trim()
         // Try direct parse first.
         try {
             val parsed = json.decodeFromString(AiReplyResponse.serializer(), cleaned)

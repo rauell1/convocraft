@@ -84,6 +84,7 @@ fun SettingsScreen(
     onSaveModelApiKey: (String) -> Unit,
     onTestModelConnection: (String) -> Unit,
     onResetModelDefaults: () -> Unit,
+    onFastModeChanged: (Boolean) -> Unit,
     onRedactPiiChanged: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
@@ -169,6 +170,31 @@ fun SettingsScreen(
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Fast responses",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Disables hidden chain-of-thought thinking tokens on Nemotron models and uses compact token budgets for much faster replies.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = settings.fastMode,
+                            onCheckedChange = onFastModeChanged,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
                     TextButton(onClick = onResetModelDefaults) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,

@@ -292,6 +292,10 @@ class SettingsViewModel(
         viewModelScope.launch { appPreferences.setRedactPii(enabled) }
     }
 
+    fun setFastMode(enabled: Boolean) {
+        viewModelScope.launch { appPreferences.setFastMode(enabled) }
+    }
+
     fun checkForUpdates(manual: Boolean = true) {
         if (_uiState.value.isCheckingUpdate) return
         viewModelScope.launch {

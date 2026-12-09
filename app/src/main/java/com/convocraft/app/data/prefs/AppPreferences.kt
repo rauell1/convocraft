@@ -42,6 +42,7 @@ class AppPreferences private constructor(private val context: Context) {
         val VISION_MODEL = stringPreferencesKey("vision_model")
         val FALLBACK_TEXT_MODEL = stringPreferencesKey("fallback_text_model")
         val REDACT_PII = booleanPreferencesKey("redact_pii")
+        val FAST_MODE = booleanPreferencesKey("fast_mode")
         val DEFAULT_MODE = stringPreferencesKey("default_mode")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
@@ -190,6 +191,7 @@ class AppPreferences private constructor(private val context: Context) {
             visionModel = prefs[Keys.VISION_MODEL] ?: BuildConfig.DEFAULT_VISION_MODEL,
             fallbackTextModel = prefs[Keys.FALLBACK_TEXT_MODEL] ?: BuildConfig.FALLBACK_TEXT_MODEL,
             redactPii = prefs[Keys.REDACT_PII] ?: true,
+            fastMode = prefs[Keys.FAST_MODE] ?: true,
             defaultMode = ConversationMode.fromId(prefs[Keys.DEFAULT_MODE]),
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
@@ -214,6 +216,10 @@ class AppPreferences private constructor(private val context: Context) {
 
     suspend fun setRedactPii(enabled: Boolean) {
         appContext.dataStore.edit { it[Keys.REDACT_PII] = enabled }
+    }
+
+    suspend fun setFastMode(enabled: Boolean) {
+        appContext.dataStore.edit { it[Keys.FAST_MODE] = enabled }
     }
 
     suspend fun setDefaultMode(mode: ConversationMode) {
@@ -246,6 +252,7 @@ data class AppSettings(
     val visionModel: String = BuildConfig.DEFAULT_VISION_MODEL,
     val fallbackTextModel: String = BuildConfig.FALLBACK_TEXT_MODEL,
     val redactPii: Boolean = true,
+    val fastMode: Boolean = true,
     val defaultMode: ConversationMode = ConversationMode.PROFESSIONAL,
     val lastUpdateCheckMs: Long = 0L,
     val hasSeenOnboarding: Boolean = false,

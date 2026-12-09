@@ -378,6 +378,7 @@ private fun ConvoCraftAppRoot(
                     onSaveModelApiKey = settingsViewModel::saveModelApiKey,
                     onTestModelConnection = settingsViewModel::testModelConnection,
                     onResetModelDefaults = settingsViewModel::resetModelDefaults,
+                    onFastModeChanged = settingsViewModel::setFastMode,
                     onRedactPiiChanged = settingsViewModel::setRedactPii,
                     onCheckForUpdates = { settingsViewModel.checkForUpdates(manual = true) },
                     onOpenUpdateDialog = settingsViewModel::openUpdateDialog,
