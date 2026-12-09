@@ -3,6 +3,7 @@ package com.convocraft.app
 import android.app.Application
 import com.convocraft.app.ai.DocumentProcessor
 import com.convocraft.app.ai.NvidiaApiClient
+import com.convocraft.app.ai.WebContextFetcher
 import com.convocraft.app.data.db.AppDatabase
 import com.convocraft.app.data.prefs.AppPreferences
 import com.convocraft.app.updater.GitHubReleaseUpdater
@@ -29,6 +30,7 @@ class AppContainer(application: Application) {
     val appPreferences: AppPreferences = AppPreferences.getInstance(application)
     val database: AppDatabase = AppDatabase.getInstance(application)
     val documentProcessor: DocumentProcessor = DocumentProcessor(application)
+    val webContextFetcher: WebContextFetcher = WebContextFetcher()
     val nvidiaApiClient: NvidiaApiClient = NvidiaApiClient()
     val githubReleaseUpdater: GitHubReleaseUpdater = GitHubReleaseUpdater(application)
 }

@@ -190,6 +190,7 @@ private fun ConvoCraftAppRoot(
         factory = CoachViewModelFactory(
             appPreferences = container.appPreferences,
             documentProcessor = container.documentProcessor,
+            webContextFetcher = container.webContextFetcher,
             nvidiaApiClient = container.nvidiaApiClient,
             conversationDao = container.database.conversationDao(),
         ),
@@ -327,6 +328,9 @@ private fun ConvoCraftAppRoot(
                     onToggleContextField = coachViewModel::toggleContextField,
                     onAddImage = coachViewModel::addImageAttachment,
                     onAddPdf = coachViewModel::addPdfAttachment,
+                    onAddLink = coachViewModel::addWebLink,
+                    onToggleWebSearch = coachViewModel::toggleWebSearch,
+                    onWebSearchQueryChanged = coachViewModel::onWebSearchQueryChanged,
                     onRemoveAttachment = coachViewModel::removeAttachment,
                     onGenerate = coachViewModel::generateReplies,
                     onRefine = coachViewModel::refineReply,

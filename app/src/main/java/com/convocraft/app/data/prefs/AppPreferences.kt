@@ -47,6 +47,7 @@ class AppPreferences private constructor(private val context: Context) {
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val RECENT_LINKS = stringPreferencesKey("recent_links")
     }
 
     companion object {
@@ -197,6 +198,12 @@ class AppPreferences private constructor(private val context: Context) {
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             hasApiKey = prefs[hasApiKeyKey] ?: hasAnyStoredApiKeySync(),
+            recentLinks = prefs[Keys.RECENT_LINKS]
+                ?.lineSequence()
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.toList()
+                .orEmpty(),
         )
     }
 
@@ -238,6 +245,21 @@ class AppPreferences private constructor(private val context: Context) {
         appContext.dataStore.edit { it[Keys.HAPTICS_ENABLED] = value }
     }
 
+    suspend fun addRecentLink(url: String) {
+        val clean = url.trim()
+        if (clean.isBlank()) return
+        appContext.dataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_LINKS]
+                ?.lineSequence()
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+                ?.toList()
+                .orEmpty()
+            val updated = (listOf(clean) + current).take(5)
+            prefs[Keys.RECENT_LINKS] = updated.joinToString("\n")
+        }
+    }
+
     suspend fun resetModelDefaults() {
         appContext.dataStore.edit {
             it[Keys.TEXT_MODEL] = BuildConfig.DEFAULT_TEXT_MODEL
@@ -258,4 +280,5 @@ data class AppSettings(
     val hasSeenOnboarding: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val hasApiKey: Boolean = false,
+    val recentLinks: List<String> = emptyList(),
 )

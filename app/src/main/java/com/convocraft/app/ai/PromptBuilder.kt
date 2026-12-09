@@ -144,8 +144,10 @@ object PromptBuilder {
         attachments: List<AttachmentItem>,
         refineInstruction: String? = null,
         previousReply: String? = null,
+        webSearchResults: List<WebSearchResult> = emptyList(),
     ): String {
         val attachmentBlock = buildAttachmentBlock(attachments)
+        val webSearchBlock = buildWebSearchBlock(webSearchResults)
         val contextBlock = contextNote.trim().takeIf { it.isNotEmpty() }
             ?.let { "\nUSER CONTEXT / GOAL:\n$it\n" } ?: ""
 
@@ -175,6 +177,7 @@ object PromptBuilder {
             ${userInput.trim().ifEmpty { "(No typed message provided. Use the attachments/context.)" }}
             $contextBlock
             $attachmentBlock
+            $webSearchBlock
             $refineBlock
 
             Task: Produce the JSON response now.
@@ -221,8 +224,27 @@ object PromptBuilder {
                         $textSection
                     """.trimIndent()
                 }
+                is AttachmentItem.WebLinkAttachment -> {
+                    parts += """
+                        [${index + 1}] WEB LINK (${item.displayName} | ${item.url}):
+                        ${item.extractedText.take(6000)}
+                    """.trimIndent()
+                }
             }
         }
         return "\n" + parts.joinToString("\n\n")
+    }
+
+    private fun buildWebSearchBlock(results: List<WebSearchResult>): String {
+        if (results.isEmpty()) return ""
+        val lines = results.mapIndexed { idx, r ->
+            buildString {
+                append("[${idx + 1}] ${r.title} (${r.url})")
+                if (r.snippet.isNotBlank()) {
+                    append("\n    ${r.snippet}")
+                }
+            }
+        }
+        return "\nLIVE WEB SEARCH RESULTS:\n" + lines.joinToString("\n")
     }
 }

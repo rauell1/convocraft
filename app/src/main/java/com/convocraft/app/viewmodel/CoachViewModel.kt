@@ -11,6 +11,8 @@ import com.convocraft.app.ai.NvidiaApiClient
 import com.convocraft.app.ai.NvidiaApiException
 import com.convocraft.app.ai.PromptBuilder
 import com.convocraft.app.ai.ToneControls
+import com.convocraft.app.ai.WebContextFetcher
+import com.convocraft.app.ai.WebSearchResult
 import com.convocraft.app.data.db.ConversationDao
 import com.convocraft.app.data.db.ConversationSessionEntity
 import com.convocraft.app.data.db.DraftReplyEntity
@@ -44,11 +46,15 @@ data class CoachUiState(
     val lastModelUsed: String = "",
     val activeSessionId: String? = null,
     val showContextField: Boolean = false,
+    val webSearchEnabled: Boolean = false,
+    val webSearchQuery: String = "",
+    val recentLinks: List<String> = emptyList(),
 )
 
 class CoachViewModel(
     private val appPreferences: AppPreferences,
     private val documentProcessor: DocumentProcessor,
+    private val webContextFetcher: WebContextFetcher,
     private val nvidiaApiClient: NvidiaApiClient,
     private val conversationDao: ConversationDao,
 ) : ViewModel() {
@@ -66,6 +72,7 @@ class CoachViewModel(
                 state.copy(
                     mode = mode,
                     tone = state.tone.copy(tonePreset = mode.defaultTone),
+                    recentLinks = settings.recentLinks,
                 )
             }
         }
@@ -137,15 +144,64 @@ class CoachViewModel(
                 mode = it.mode,
                 tone = ToneControls(tonePreset = it.mode.defaultTone),
                 showContextField = it.showContextField,
+                webSearchEnabled = it.webSearchEnabled,
+                recentLinks = it.recentLinks,
             )
+        }
+    }
+
+    fun toggleWebSearch() {
+        _uiState.update { it.copy(webSearchEnabled = !it.webSearchEnabled) }
+    }
+
+    fun onWebSearchQueryChanged(query: String) {
+        _uiState.update { it.copy(webSearchQuery = query) }
+    }
+
+    fun addWebLink(rawUrl: String) {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessingAttachment = true, errorMessage = null) }
+            try {
+                val attachment = webContextFetcher.crawlUrl(trimmed)
+                appPreferences.addRecentLink(attachment.url)
+                val updatedRecent = (listOf(attachment.url) + _uiState.value.recentLinks
+                    .filterNot { it.equals(attachment.url, ignoreCase = true) }).take(5)
+                _uiState.update { state ->
+                    state.copy(
+                        attachments = state.attachments.filterNot {
+                            it is AttachmentItem.WebLinkAttachment && it.url.equals(attachment.url, ignoreCase = true)
+                        } + attachment,
+                        recentLinks = updatedRecent,
+                        isProcessingAttachment = false,
+                        infoMessage = "Link crawled: ${attachment.displayName}",
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isProcessingAttachment = false,
+                        errorMessage = e.message ?: "Couldn't crawl that link.",
+                    )
+                }
+            }
         }
     }
 
     fun consumeSharedContent(text: String?, imageUris: List<Uri>, pdfUris: List<Uri>) {
         if (!text.isNullOrBlank()) {
-            _uiState.update { state ->
-                val merged = if (state.inputText.isBlank()) text.trim() else state.inputText + "\n\n" + text.trim()
-                state.copy(inputText = merged, errorMessage = null)
+            val trimmed = text.trim()
+            val looksLikeSingleUrl = !trimmed.contains('\n') &&
+                !trimmed.contains(' ') &&
+                (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true))
+            if (looksLikeSingleUrl) {
+                addWebLink(trimmed)
+            } else {
+                _uiState.update { state ->
+                    val merged = if (state.inputText.isBlank()) trimmed else state.inputText + "\n\n" + trimmed
+                    state.copy(inputText = merged, errorMessage = null)
+                }
             }
         }
         imageUris.forEach { addImageAttachment(it) }
@@ -232,6 +288,8 @@ class CoachViewModel(
                 val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
                 val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
 
+                val webResults = maybeSearchWeb(state, redactedInput, redactedContext, redactedAttachments)
+
                 val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
                 val userPrompt = PromptBuilder.buildUserPrompt(
                     mode = state.mode,
@@ -241,6 +299,7 @@ class CoachViewModel(
                     attachments = redactedAttachments,
                     refineInstruction = null,
                     previousReply = null,
+                    webSearchResults = webResults,
                 )
 
                 val startedMs = System.currentTimeMillis()
@@ -327,6 +386,8 @@ class CoachViewModel(
                 val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
                 val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
 
+                val webResults = maybeSearchWeb(state, redactedInput, redactedContext, redactedAttachments)
+
                 val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
                 val userPrompt = PromptBuilder.buildUserPrompt(
                     mode = state.mode,
@@ -336,6 +397,7 @@ class CoachViewModel(
                     attachments = redactedAttachments,
                     refineInstruction = instruction,
                     previousReply = option.replyText,
+                    webSearchResults = webResults,
                 )
 
                 val startedMs = System.currentTimeMillis()
@@ -474,6 +536,7 @@ class CoachViewModel(
                 is AttachmentItem.ImageAttachment -> "Image: ${item.displayName}"
                 is AttachmentItem.PdfAttachment -> "PDF: ${item.displayName} (${item.pageCount}p)"
                 is AttachmentItem.TextInput -> "Text note"
+                is AttachmentItem.WebLinkAttachment -> "Link: ${item.host}"
             }
         }
     }
@@ -498,7 +561,37 @@ class CoachViewModel(
                 } else {
                     item
                 }
+                is AttachmentItem.WebLinkAttachment -> item
             }
+        }
+    }
+
+    private suspend fun maybeSearchWeb(
+        state: CoachUiState,
+        redactedInput: String,
+        redactedContext: String,
+        attachments: List<AttachmentItem>,
+    ): List<WebSearchResult> {
+        if (!state.webSearchEnabled) return emptyList()
+        val query = state.webSearchQuery.trim()
+            .ifBlank { redactedContext.trim().take(120) }
+            .ifBlank { redactedInput.trim().take(120) }
+            .ifBlank {
+                attachments.filterIsInstance<AttachmentItem.ImageAttachment>()
+                    .firstOrNull { it.ocrText.isNotBlank() }
+                    ?.ocrText
+                    ?.lineSequence()
+                    ?.filter { it.isNotBlank() }
+                    ?.take(3)
+                    ?.joinToString(" ")
+                    ?.take(120)
+                    .orEmpty()
+            }
+        if (query.isBlank()) return emptyList()
+        return try {
+            webContextFetcher.searchWeb(query = query, maxResults = 5)
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -568,6 +661,7 @@ class CoachViewModel(
 class CoachViewModelFactory(
     private val appPreferences: AppPreferences,
     private val documentProcessor: DocumentProcessor,
+    private val webContextFetcher: WebContextFetcher,
     private val nvidiaApiClient: NvidiaApiClient,
     private val conversationDao: ConversationDao,
 ) : ViewModelProvider.Factory {
@@ -577,6 +671,7 @@ class CoachViewModelFactory(
             return CoachViewModel(
                 appPreferences = appPreferences,
                 documentProcessor = documentProcessor,
+                webContextFetcher = webContextFetcher,
                 nvidiaApiClient = nvidiaApiClient,
                 conversationDao = conversationDao,
             ) as T

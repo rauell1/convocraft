@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +90,7 @@ private fun AttachmentCard(
                     is AttachmentItem.ImageAttachment -> Icons.Outlined.Image
                     is AttachmentItem.PdfAttachment -> Icons.Outlined.Description
                     is AttachmentItem.TextInput -> Icons.Outlined.TextSnippet
+                    is AttachmentItem.WebLinkAttachment -> Icons.Outlined.Link
                 }
                 Icon(
                     imageVector = icon,
@@ -203,6 +205,24 @@ private fun AttachmentCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                is AttachmentItem.WebLinkAttachment -> {
+                    Text(
+                        text = item.host,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.extractedText.take(140).replace('\n', ' ').trim() + if (item.extractedText.length > 140) "…" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

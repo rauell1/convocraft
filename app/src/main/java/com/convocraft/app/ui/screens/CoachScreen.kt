@@ -33,7 +33,10 @@ import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -94,6 +97,9 @@ fun CoachScreen(
     onToggleContextField: () -> Unit,
     onAddImage: (Uri) -> Unit,
     onAddPdf: (Uri) -> Unit,
+    onAddLink: (String) -> Unit,
+    onToggleWebSearch: () -> Unit,
+    onWebSearchQueryChanged: (String) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onGenerate: () -> Unit,
     onRefine: (ReplyOption, String) -> Unit,
@@ -141,6 +147,81 @@ fun CoachScreen(
     }
 
     var showToneControls by rememberSaveable { mutableStateOf(false) }
+    var showAddLinkDialog by rememberSaveable { mutableStateOf(false) }
+    var linkUrlInput by rememberSaveable { mutableStateOf("") }
+
+    if (showAddLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddLinkDialog = false },
+            title = { Text("Add context link") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Paste a website, article, product page, or profile link. ConvoCraft will crawl its content and use it as context for your replies.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = linkUrlInput,
+                        onValueChange = { linkUrlInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("URL") },
+                        placeholder = { Text("https://example.com/page") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    if (state.recentLinks.isNotEmpty()) {
+                        Text(
+                            text = "Recent links",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            state.recentLinks.forEach { recent ->
+                                AssistChip(
+                                    onClick = {
+                                        showAddLinkDialog = false
+                                        linkUrlInput = ""
+                                        onAddLink(recent)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = recent.removePrefix("https://").removePrefix("http://").take(28),
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val url = linkUrlInput.trim()
+                        if (url.isNotBlank()) {
+                            showAddLinkDialog = false
+                            linkUrlInput = ""
+                            onAddLink(url)
+                        }
+                    },
+                    enabled = linkUrlInput.isNotBlank(),
+                ) {
+                    Text("Crawl & attach")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddLinkDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp),
+        )
+    }
 
     LaunchedEffect(state.errorMessage) {
         val message = state.errorMessage
@@ -264,6 +345,23 @@ fun CoachScreen(
                                 }
                             }
 
+                            AnimatedVisibility(visible = state.webSearchEnabled) {
+                                Column {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    OutlinedTextField(
+                                        value = state.webSearchQuery,
+                                        onValueChange = onWebSearchQueryChanged,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Web search query (optional)") },
+                                        placeholder = {
+                                            Text("Leave blank to auto-search from your context/message")
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             FlowRow(
@@ -283,11 +381,34 @@ fun CoachScreen(
                                     colors = AssistChipDefaults.assistChipColors(),
                                 )
                                 AssistChip(
+                                    onClick = { showAddLinkDialog = true },
+                                    label = { Text("Add link") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Link,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                                AssistChip(
                                     onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
                                     label = { Text("Add PDF/report") },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Outlined.Description,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                                FilterChip(
+                                    selected = state.webSearchEnabled,
+                                    onClick = onToggleWebSearch,
+                                    label = { Text("Web search") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Public,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )

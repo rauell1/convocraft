@@ -367,6 +367,7 @@ class NvidiaApiClient {
                     }
                 }
                 is AttachmentItem.TextInput -> Unit
+                is AttachmentItem.WebLinkAttachment -> Unit
             }
         }
         return urls.take(MAX_IMAGE_PARTS)

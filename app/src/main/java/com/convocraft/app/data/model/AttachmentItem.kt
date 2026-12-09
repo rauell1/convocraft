@@ -42,15 +42,25 @@ sealed class AttachmentItem {
         val sizeBytes: Long,
     ) : AttachmentItem()
 
+    data class WebLinkAttachment(
+        override val id: String = UUID.randomUUID().toString(),
+        override val displayName: String,
+        val url: String,
+        val host: String,
+        val extractedText: String,
+    ) : AttachmentItem()
+
     fun isVisual(): Boolean = when (this) {
         is ImageAttachment -> true
         is PdfAttachment -> renderedPagesBase64.isNotEmpty()
         is TextInput -> false
+        is WebLinkAttachment -> false
     }
 
     fun hasExtractedText(): Boolean = when (this) {
         is TextInput -> text.isNotBlank()
         is PdfAttachment -> extractedText.isNotBlank()
         is ImageAttachment -> ocrText.isNotBlank()
+        is WebLinkAttachment -> extractedText.isNotBlank()
     }
 }
