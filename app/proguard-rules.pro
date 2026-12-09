@@ -48,6 +48,10 @@
 # Coil
 -dontwarn coil.**
 
+# ML Kit Text Recognition
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
+
 # Keep line numbers for crash debugging
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

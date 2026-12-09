@@ -257,7 +257,7 @@ class CoachViewModel(
                     primaryApiKey = apiKey,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    attachments = state.attachments,
+                    attachments = redactedAttachments,
                     temperature = 0.7,
                     maxTokens = maxTokens,
                 )
@@ -347,7 +347,7 @@ class CoachViewModel(
                     primaryApiKey = apiKey,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    attachments = state.attachments,
+                    attachments = redactedAttachments,
                     temperature = 0.65,
                     maxTokens = maxTokens,
                 )
@@ -493,7 +493,11 @@ class CoachViewModel(
                 is AttachmentItem.TextInput -> item.copy(
                     text = PiiRedactor.redact(item.text).redactedText,
                 )
-                is AttachmentItem.ImageAttachment -> item
+                is AttachmentItem.ImageAttachment -> if (item.ocrText.isNotBlank()) {
+                    item.copy(ocrText = PiiRedactor.redact(item.ocrText).redactedText)
+                } else {
+                    item
+                }
             }
         }
     }

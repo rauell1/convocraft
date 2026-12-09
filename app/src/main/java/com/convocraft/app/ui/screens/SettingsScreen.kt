@@ -182,7 +182,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Disables hidden chain-of-thought thinking tokens on Nemotron models and uses compact token budgets for much faster replies.",
+                                text = "Uses on-device OCR to read chat screenshots instantly with your fast text model, and disables hidden thinking tokens. Turn off to send full images to the vision model.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

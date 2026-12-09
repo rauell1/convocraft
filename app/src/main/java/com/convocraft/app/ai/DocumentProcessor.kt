@@ -11,13 +11,18 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import com.convocraft.app.data.model.AttachmentItem
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -34,13 +39,14 @@ class DocumentProcessor(private val context: Context) {
     private val appContext = context.applicationContext
 
     companion object {
-        private const val MAX_IMAGE_DIM_PX = 1568
-        private const val MAX_PDF_RENDER_DIM_PX = 1280
-        private const val JPEG_QUALITY = 82
-        private const val PDF_RENDER_JPEG_QUALITY = 78
+        private const val MAX_IMAGE_DIM_PX = 1024
+        private const val MAX_PDF_RENDER_DIM_PX = 1024
+        private const val JPEG_QUALITY = 72
+        private const val PDF_RENDER_JPEG_QUALITY = 72
         private const val MAX_PDF_PAGES_TO_RENDER = 4
         private const val MAX_PDF_TEXT_CHARS = 30_000
         private const val MAX_PDF_PAGES_FOR_TEXT = 20
+        private const val MAX_OCR_CHARS = 8_000
 
         @Volatile
         private var pdfBoxInitialized = false
@@ -62,7 +68,6 @@ class DocumentProcessor(private val context: Context) {
     }
 
     suspend fun processImage(uri: Uri): AttachmentItem.ImageAttachment = withContext(Dispatchers.IO) {
-        ensurePdfBoxInitialized(appContext)
         val name = queryDisplayName(uri) ?: "image.jpg"
         val mime = appContext.contentResolver.getType(uri) ?: guessMimeType(name)
         val sizeBytes = querySizeBytes(uri)
@@ -70,6 +75,7 @@ class DocumentProcessor(private val context: Context) {
         val bitmap = decodeBitmap(uri, MAX_IMAGE_DIM_PX)
             ?: error("Couldn't read image. Try a different file.")
         try {
+            val ocrText = runOnDeviceOcr(bitmap)
             val base64 = bitmap.toJpegBase64(JPEG_QUALITY)
             AttachmentItem.ImageAttachment(
                 displayName = name,
@@ -79,9 +85,35 @@ class DocumentProcessor(private val context: Context) {
                 widthPx = bitmap.width,
                 heightPx = bitmap.height,
                 sizeBytes = sizeBytes,
+                ocrText = ocrText,
             )
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private suspend fun runOnDeviceOcr(bitmap: Bitmap): String {
+        return try {
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val image = InputImage.fromBitmap(bitmap, 0)
+            val text = suspendCancellableCoroutine<String> { cont ->
+                recognizer.process(image)
+                    .addOnSuccessListener { result ->
+                        val ordered = result.textBlocks
+                            .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
+                            .mapNotNull { block -> block.text.trim().takeIf { it.isNotBlank() } }
+                            .joinToString("\n")
+                            .trim()
+                        if (cont.isActive) cont.resume(ordered.take(MAX_OCR_CHARS))
+                    }
+                    .addOnFailureListener {
+                        if (cont.isActive) cont.resume("")
+                    }
+            }
+            recognizer.close()
+            text
+        } catch (_: Throwable) {
+            ""
         }
     }
 

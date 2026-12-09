@@ -37,7 +37,7 @@ object ModelRouter {
         ModelPreset(
             id = "nvidia/nemotron-3.5-bolt-e4b",
             label = "Nemotron 3.5 Bolt E4B",
-            supportsVision = true,
+            supportsVision = false,
         ),
         ModelPreset(
             id = "mistralai/mistral-large-4-1t-a52b",
@@ -52,10 +52,27 @@ object ModelRouter {
         val reason: String,
     )
 
+    private const val MIN_OCR_CHARS_FOR_FAST_TEXT = 20
+
     fun route(attachments: List<AttachmentItem>, settings: AppSettings): RouteDecision {
-        val hasImages = attachments.any { it is AttachmentItem.ImageAttachment }
-        val hasPdfPages = attachments.any { it is AttachmentItem.PdfAttachment && it.renderedPagesBase64.isNotEmpty() }
-        val hasPdf = attachments.any { it is AttachmentItem.PdfAttachment }
+        val images = attachments.filterIsInstance<AttachmentItem.ImageAttachment>()
+        val pdfs = attachments.filterIsInstance<AttachmentItem.PdfAttachment>()
+
+        val hasImages = images.isNotEmpty()
+        val hasPdf = pdfs.isNotEmpty()
+        val hasPdfPages = pdfs.any { it.renderedPagesBase64.isNotEmpty() }
+
+        // In Fast Mode, if every screenshot has readable on-device OCR text (and any PDF has extracted text),
+        // route directly to the ultra-fast text model instead of uploading images to the 120B vision model.
+        val allImagesHaveOcr = images.all { it.ocrText.trim().length >= MIN_OCR_CHARS_FOR_FAST_TEXT }
+        val allPdfsHaveText = pdfs.all { it.extractedText.trim().length >= MIN_OCR_CHARS_FOR_FAST_TEXT }
+        if (settings.fastMode && (hasImages || hasPdf) && allImagesHaveOcr && allPdfsHaveText) {
+            return RouteDecision(
+                model = settings.textModel.ifBlank { BuildConfig.DEFAULT_TEXT_MODEL },
+                isMultimodal = false,
+                reason = "Fast on-device OCR routed to text model",
+            )
+        }
 
         val needsVision = hasImages || hasPdfPages || hasPdf
 

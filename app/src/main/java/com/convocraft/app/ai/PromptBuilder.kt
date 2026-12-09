@@ -197,7 +197,16 @@ object PromptBuilder {
                 }
 
                 is AttachmentItem.ImageAttachment -> {
-                    parts += "[${index + 1}] IMAGE (${item.displayName}, ${item.widthPx}x${item.heightPx}): see attached image. Read any visible messages/UI/text and use it as context."
+                    val ocr = item.ocrText.trim().take(6000)
+                    if (ocr.isNotBlank()) {
+                        parts += """
+                            [${index + 1}] SCREENSHOT (${item.displayName}):
+                            Extracted text from screenshot:
+                            $ocr
+                        """.trimIndent()
+                    } else {
+                        parts += "[${index + 1}] IMAGE (${item.displayName}, ${item.widthPx}x${item.heightPx}): see attached image. Read any visible messages/UI/text and use it as context."
+                    }
                 }
 
                 is AttachmentItem.PdfAttachment -> {

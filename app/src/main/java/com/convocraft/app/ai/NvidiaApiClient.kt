@@ -76,16 +76,16 @@ class NvidiaApiClient {
         .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
         .retryOnConnectionFailure(true)
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
         .addInterceptor(loggingInterceptor)
         .build()
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val MAX_IMAGE_PARTS = 4
-        private const val MAX_RETRIES = 2
+        private const val MAX_RETRIES = 1
     }
 
     suspend fun generate(request: GenerationRequest): GenerationResult = withContext(Dispatchers.IO) {
@@ -192,12 +192,13 @@ class NvidiaApiClient {
             .url("${BuildConfig.NIM_BASE_URL}/chat/completions")
             .addHeader("Authorization", "Bearer ${request.apiKey.trim()}")
             .addHeader("Content-Type", "application/json")
+            .addHeader("Accept", "text/event-stream, application/json")
             .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
         client.newCall(httpRequest).execute().use { response ->
-            val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                val body = response.body?.string().orEmpty()
                 // If an endpoint rejects chat_template_kwargs, retry once without it.
                 if (includeThinkingKwargs &&
                     request.fastMode &&
@@ -213,7 +214,18 @@ class NvidiaApiClient {
                 )
             }
 
-            val content = extractContent(body)
+            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            val content = if (contentType.contains("text/event-stream")) {
+                readSseStream(response.body)
+            } else {
+                val body = response.body?.string().orEmpty()
+                if (body.trimStart().startsWith("data:")) {
+                    parseSseText(body)
+                } else {
+                    extractContent(body)
+                }
+            }
+
             if (content.isBlank()) {
                 throw NvidiaApiException(
                     statusCode = response.code,
@@ -228,6 +240,57 @@ class NvidiaApiClient {
                 rawContent = content,
                 modelUsed = request.model,
             )
+        }
+    }
+
+    private fun readSseStream(body: okhttp3.ResponseBody?): String {
+        if (body == null) return ""
+        val sb = StringBuilder()
+        body.charStream().buffered().use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) continue
+                val data = trimmed.removePrefix("data:").trim()
+                if (data == "[DONE]") break
+                if (data.isBlank()) continue
+                extractDeltaContent(data)?.let { sb.append(it) }
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun parseSseText(raw: String): String {
+        val sb = StringBuilder()
+        raw.lineSequence().forEach { line ->
+            val trimmed = line.trim()
+            if (!trimmed.startsWith("data:")) return@forEach
+            val data = trimmed.removePrefix("data:").trim()
+            if (data == "[DONE]" || data.isBlank()) return@forEach
+            extractDeltaContent(data)?.let { sb.append(it) }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun extractDeltaContent(chunkJson: String): String? {
+        return try {
+            val root = json.parseToJsonElement(chunkJson).jsonObject
+            val choices = root["choices"]?.jsonArray ?: return null
+            if (choices.isEmpty()) return null
+            val first = choices[0].jsonObject
+            val delta = first["delta"]?.jsonObject
+                ?: first["message"]?.jsonObject
+                ?: return null
+            val contentElement = delta["content"] ?: return null
+            when (contentElement) {
+                is JsonPrimitive -> contentElement.contentOrNull
+                is JsonArray -> contentElement.mapNotNull { part ->
+                    (part as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+                }.joinToString("")
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -252,7 +315,7 @@ class NvidiaApiClient {
             put("temperature", request.temperature)
             put("top_p", 0.9)
             put("max_tokens", request.maxTokens)
-            put("stream", false)
+            put("stream", true)
             if (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)) {
                 put("chat_template_kwargs", buildJsonObject {
                     put("enable_thinking", false)
@@ -278,7 +341,6 @@ class NvidiaApiClient {
                             put("type", "image_url")
                             put("image_url", buildJsonObject {
                                 put("url", dataUrl)
-                                put("detail", if (request.fastMode) "auto" else "high")
                             })
                         })
                     }

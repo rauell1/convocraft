@@ -25,6 +25,7 @@ sealed class AttachmentItem {
         val widthPx: Int,
         val heightPx: Int,
         val sizeBytes: Long,
+        val ocrText: String = "",
     ) : AttachmentItem()
 
     data class PdfAttachment(
@@ -50,6 +51,6 @@ sealed class AttachmentItem {
     fun hasExtractedText(): Boolean = when (this) {
         is TextInput -> text.isNotBlank()
         is PdfAttachment -> extractedText.isNotBlank()
-        is ImageAttachment -> false
+        is ImageAttachment -> ocrText.isNotBlank()
     }
 }
