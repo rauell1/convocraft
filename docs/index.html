@@ -29,7 +29,7 @@
   <main id="top">
     <section class="hero">
       <div class="container">
-        <span class="badge" id="version-badge">Latest v1.1.0 | Android 8.0+ | Open Source</span>
+        <span class="badge" id="version-badge">Latest v1.1.1 | Android 8.0+ | Open Source</span>
         <h1>Say the right thing, in the right tone.</h1>
         <p class="lead">
           ConvoCraft is a native Android AI conversation coach powered by NVIDIA NIM. Paste messages, share chat screenshots, or attach PDFs and reports, then chat with a coach that reads the vibe, learns how you text, and remembers who you are talking to.
@@ -38,11 +38,11 @@
           <a
             id="primary-download-btn"
             class="btn btn-primary"
-            href="https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-arm64-v8a.apk"
+            href="https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-arm64-v8a.apk"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Download v1.1.0 APK
+            Download v1.1.1 APK
           </a>
           <a
             class="btn btn-secondary"
@@ -146,14 +146,19 @@
 
         <div class="release-panel">
           <div class="release-header">
-            <h3 class="release-version" id="release-title">ConvoCraft v1.1.0</h3>
+            <h3 class="release-version" id="release-title">ConvoCraft v1.1.1</h3>
             <span class="release-date" id="release-date"></span>
           </div>
           <p id="release-summary" style="margin: 0; color: var(--ink-muted); font-size: 0.95rem;">
             Signed release builds ready to install. Future updates are detected automatically inside the app.
           </p>
           <div id="whats-new" style="margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem;">
-            <strong style="color: var(--ink);">New in v1.1.0:</strong>
+            <strong style="color: var(--ink);">New in v1.1.1:</strong>
+            <ul style="margin: 6px 0 0; padding-left: 20px;">
+              <li>Fixed raw code sometimes showing instead of suggested replies; garbled AI answers are now repaired automatically</li>
+              <li>Cleaner, more natural wording in coach messages and replies</li>
+            </ul>
+            <strong style="color: var(--ink); display: block; margin-top: 8px;">Also in v1.1 (from v1.1.0):</strong>
             <ul style="margin: 6px 0 0; padding-left: 20px;">
               <li>Interactive coaching chat with follow-up questions and tap-able next moves</li>
               <li>Vibe meter with trend arrows on every turn</li>
@@ -166,34 +171,34 @@
           <div class="asset-list" id="asset-list">
             <a
               class="asset-card"
-              href="https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-arm64-v8a.apk"
+              href="https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-arm64-v8a.apk"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span class="asset-name">ConvoCraft-v1.1.0-arm64-v8a.apk</span>
+              <span class="asset-name">ConvoCraft-v1.1.1-arm64-v8a.apk</span>
               <span class="asset-meta">Recommended for most modern Android phones</span>
             </a>
             <a
               class="asset-card"
-              href="https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-armeabi-v7a.apk"
+              href="https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-armeabi-v7a.apk"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span class="asset-name">ConvoCraft-v1.1.0-armeabi-v7a.apk</span>
+              <span class="asset-name">ConvoCraft-v1.1.1-armeabi-v7a.apk</span>
               <span class="asset-meta">For older 32-bit ARM Android devices</span>
             </a>
             <a
               class="asset-card"
-              href="https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-universal.apk"
+              href="https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-universal.apk"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span class="asset-name">ConvoCraft-v1.1.0-universal.apk</span>
+              <span class="asset-name">ConvoCraft-v1.1.1-universal.apk</span>
               <span class="asset-meta">Works on all supported Android ABIs</span>
             </a>
             <a
               class="asset-card"
-              href="https://github.com/rauell1/convocraft/releases/download/v1.1.0/SHA256SUMS.txt"
+              href="https://github.com/rauell1/convocraft/releases/download/v1.1.1/SHA256SUMS.txt"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -276,7 +281,7 @@
       }
 
       function renderFallback() {
-        // Keep the static v1.1.0 download links when the GitHub API is unavailable or rate limited.
+        // Keep the static v1.1.1 download links when the GitHub API is unavailable or rate limited.
       }
 
       fetch(latestApi, { headers: { Accept: "application/vnd.github+json" } })
@@ -286,7 +291,7 @@
         })
         .then(function (release) {
           const tag = release.tag_name || "Latest";
-          if (tag !== "v1.1.0") {
+          if (tag !== "v1.1.1") {
             const whatsNew = document.getElementById("whats-new");
             if (whatsNew) whatsNew.style.display = "none";
           }
