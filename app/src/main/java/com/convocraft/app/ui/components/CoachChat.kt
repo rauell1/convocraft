@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
@@ -171,7 +174,23 @@ fun UserChatBubble(turn: ChatTurn, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.End,
     ) {
         if (turn.imageUris.isNotEmpty()) {
-            Box {
+            Box(
+                modifier = Modifier.padding(start = if (turn.imageUris.size > 1) 10.dp else 0.dp),
+            ) {
+                if (turn.imageUris.size > 1) {
+                    AsyncImage(
+                        model = turn.imageUris[1],
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .offset(x = (-10).dp, y = (-4).dp)
+                            .size(width = 96.dp, height = 150.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
+                            .alpha(0.75f)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
                 AsyncImage(
                     model = turn.imageUris.first(),
                     contentDescription = "Shared screenshot",
@@ -179,12 +198,13 @@ fun UserChatBubble(turn: ChatTurn, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .size(width = 96.dp, height = 150.dp)
                         .clip(RoundedCornerShape(14.dp))
+                        .border(1.5.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (turn.imageUris.size > 1) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color.Black.copy(alpha = 0.6f),
+                        color = Color.Black.copy(alpha = 0.7f),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(6.dp),
@@ -290,14 +310,17 @@ fun TypingIndicator(modifier: Modifier = Modifier) {
 fun SuggestedReplyCard(
     option: ReplyOption,
     feedback: Int,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
+    onCopy: (String) -> Unit,
+    onShare: (String) -> Unit,
     onRate: (Int) -> Unit,
     onRefine: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showWhy by remember { mutableStateOf(false) }
     var showRefine by remember { mutableStateOf(false) }
+    var isEditing by remember(option.replyText) { mutableStateOf(false) }
+    var editedText by remember(option.replyText) { mutableStateOf(option.replyText) }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -329,32 +352,72 @@ fun SuggestedReplyCard(
                     )
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 8.dp)
-                    .clickable { onCopy() },
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+            if (isEditing) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp),
                 ) {
-                    Text(
-                        text = option.replyText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
+                    OutlinedTextField(
+                        value = editedText,
+                        onValueChange = { editedText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        shape = RoundedCornerShape(14.dp),
                     )
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy reply",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .size(18.dp),
-                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = {
+                                val finalText = editedText.trim().ifBlank { option.replyText }
+                                editedText = finalText
+                                isEditing = false
+                                onCopy(finalText)
+                            },
+                        ) {
+                            Text("Copy edited")
+                        }
+                        TextButton(
+                            onClick = {
+                                editedText = editedText.trim().ifBlank { option.replyText }
+                                isEditing = false
+                            },
+                        ) {
+                            Text("Done")
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp)
+                        .clickable { onCopy(editedText) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+                    ) {
+                        Text(
+                            text = editedText,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Copy reply",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .size(18.dp),
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -381,7 +444,15 @@ fun SuggestedReplyCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = onShare) {
+                IconButton(onClick = { isEditing = !isEditing }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Edit reply",
+                        tint = if (isEditing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(onClick = { onShare(editedText) }) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share reply", modifier = Modifier.size(18.dp))
                 }
             }
@@ -501,34 +572,102 @@ fun ChatComposer(
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (pendingAttachments.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 6.dp),
+                val pendingImages = pendingAttachments.filterIsInstance<AttachmentItem.ImageAttachment>()
+                val otherAttachments = pendingAttachments.filterNot { it is AttachmentItem.ImageAttachment }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
                 ) {
-                    pendingAttachments.forEach { item ->
-                        InputChip(
-                            selected = false,
-                            onClick = { onRemoveAttachment(item.id) },
-                            label = { Text(item.displayName.take(22), style = MaterialTheme.typography.labelSmall) },
-                            leadingIcon = {
-                                if (item is AttachmentItem.ImageAttachment) {
-                                    AsyncImage(
-                                        model = item.uri,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
+                    if (pendingImages.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = if (pendingImages.size > 1) 6.dp else 0.dp)
+                                .clickable { onRemoveAttachment(pendingImages.last().id) },
+                        ) {
+                            if (pendingImages.size > 1) {
+                                AsyncImage(
+                                    model = pendingImages[pendingImages.size - 2].uri,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .offset(x = (-6).dp, y = (-3).dp)
+                                        .size(width = 44.dp, height = 56.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                                        .alpha(0.75f)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                )
+                            }
+                            AsyncImage(
+                                model = pendingImages.last().uri,
+                                contentDescription = "Attached screenshot",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 44.dp, height = 56.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.5.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            )
+                            if (pendingImages.size > 1) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(3.dp),
+                                ) {
+                                    Text(
+                                        text = "+${pendingImages.size - 1}",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                                     )
-                                } else {
-                                    Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
-                            },
-                            trailingIcon = {
-                                Icon(Icons.Outlined.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
-                            },
-                        )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 4.dp, y = (-4).dp)
+                                    .size(18.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Remove screenshot",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(2.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (otherAttachments.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            otherAttachments.forEach { item ->
+                                InputChip(
+                                    selected = false,
+                                    onClick = { onRemoveAttachment(item.id) },
+                                    label = { Text(item.displayName.take(22), style = MaterialTheme.typography.labelSmall) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (item is AttachmentItem.WebLinkAttachment) Icons.Outlined.Link else Icons.Outlined.Description,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

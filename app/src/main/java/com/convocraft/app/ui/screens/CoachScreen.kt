@@ -403,12 +403,15 @@ fun CoachScreen(
                         }
                     },
                     onRefine = onRefine,
-                    onCopy = { option ->
-                        clipboard.setText(AnnotatedString(option.replyText))
-                        chat.onReplyCopied(option)
+                    onCopy = { option, text ->
+                        clipboard.setText(AnnotatedString(text))
+                        chat.onReplyCopied(option.copy(replyText = text))
                         scope.launch { snackbarHostState.showSnackbar("Copied. Go send it.") }
                     },
-                    onShare = { option -> shareText(context, option.replyText) },
+                    onShare = { option, text ->
+                        chat.onReplyCopied(option.copy(replyText = text))
+                        shareText(context, text)
+                    },
                     onSelectPersona = chat::selectPersona,
                     onAddPersona = { showNewPersonDialog = true },
                     onEditPersona = { editingPersona = it },
@@ -716,8 +719,8 @@ private fun CoachChatBody(
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
     onRefine: (ReplyOption, String) -> Unit,
-    onCopy: (ReplyOption) -> Unit,
-    onShare: (ReplyOption) -> Unit,
+    onCopy: (ReplyOption, String) -> Unit,
+    onShare: (ReplyOption, String) -> Unit,
     onSelectPersona: (String?) -> Unit,
     onAddPersona: () -> Unit,
     onEditPersona: (SavedPersonaEntity) -> Unit,
@@ -757,8 +760,8 @@ private fun CoachChatBody(
                             SuggestedReplyCard(
                                 option = option,
                                 feedback = state.feedback["${turn.id}_$index"] ?: 0,
-                                onCopy = { onCopy(option) },
-                                onShare = { onShare(option) },
+                                onCopy = { text -> onCopy(option, text) },
+                                onShare = { text -> onShare(option, text) },
                                 onRate = { value -> chat.rateOption(turn.id, index, value) },
                                 onRefine = { instruction -> onRefine(option, instruction) },
                                 modifier = if (isLatest) Modifier else Modifier.alpha(0.7f),
