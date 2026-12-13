@@ -48,7 +48,7 @@ android {
         buildConfigField("String", "NIM_BASE_URL", "\"https://integrate.api.nvidia.com/v1\"")
         buildConfigField("String", "DEFAULT_TEXT_MODEL", "\"nvidia/nemotron-3.5-lightning-30b-a3b\"")
         buildConfigField("String", "DEFAULT_VISION_MODEL", "\"nvidia/nemotron-3.5-super-vl-120b-a12b\"")
-        buildConfigField("String", "FALLBACK_TEXT_MODEL", "\"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning\"")
+        buildConfigField("String", "FALLBACK_TEXT_MODEL", "\"minimaxai/minimax-m3.1-flash\"")
     }
 
     signingConfigs {

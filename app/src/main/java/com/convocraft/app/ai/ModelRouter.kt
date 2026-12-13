@@ -34,6 +34,11 @@ object ModelRouter {
             label = "Nemotron 3 Nano Omni 30B",
             supportsVision = true,
         ),
+        ModelPreset(
+            id = "minimaxai/minimax-m3.1-flash",
+            label = "MiniMax M3.1 Flash",
+            supportsVision = true,
+        ),
     )
 
     /**

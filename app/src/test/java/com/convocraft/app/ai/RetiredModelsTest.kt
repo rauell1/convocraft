@@ -2,6 +2,7 @@ package com.convocraft.app.ai
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RetiredModelsTest {
@@ -21,6 +22,12 @@ class RetiredModelsTest {
         assertEquals(default, ModelRouter.replaceRetired(" nvidia/nemotron-3.5-bolt-e4b ", default))
         assertEquals(default, ModelRouter.replaceRetired(null, default))
         assertEquals(default, ModelRouter.replaceRetired("  ", default))
+    }
+
+    @Test
+    fun miniMaxFlashIsAVisionPreset() {
+        val preset = ModelRouter.PRESETS.firstOrNull { it.id == "minimaxai/minimax-m3.1-flash" }
+        assertTrue("MiniMax M3.1 Flash preset missing", preset != null && preset.supportsVision)
     }
 
     @Test
