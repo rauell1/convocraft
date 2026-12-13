@@ -228,8 +228,7 @@ Default NVIDIA NIM model IDs (configurable in-app under **Settings**, with quick
 
 - Text model: `nvidia/nemotron-3.5-lightning-30b-a3b`
 - Vision model: `nvidia/nemotron-3.5-super-vl-120b-a12b`
-- Fallback text model: `nvidia/nemotron-3.5-bolt-e4b`
-- Additional built-in presets: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `mistralai/mistral-large-4-1t-a52b`
+- Fallback text model: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`
 
 ---
 

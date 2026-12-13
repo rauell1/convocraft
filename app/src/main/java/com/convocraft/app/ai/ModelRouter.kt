@@ -34,17 +34,24 @@ object ModelRouter {
             label = "Nemotron 3 Nano Omni 30B",
             supportsVision = true,
         ),
-        ModelPreset(
-            id = "nvidia/nemotron-3.5-bolt-e4b",
-            label = "Nemotron 3.5 Bolt E4B",
-            supportsVision = false,
-        ),
-        ModelPreset(
-            id = "mistralai/mistral-large-4-1t-a52b",
-            label = "Mistral Large 4",
-            supportsVision = false,
-        ),
     )
+
+    /**
+     * Models NVIDIA has retired (the API answers "DEGRADED function cannot be invoked").
+     * A saved setting that still points at one of these is swapped for the current default.
+     */
+    val RETIRED_MODELS: Set<String> = setOf(
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "mistralai/mistral-large-4-1t-a52b",
+    )
+
+    fun isRetired(modelId: String): Boolean = modelId.trim().lowercase() in RETIRED_MODELS
+
+    /** Returns [modelId], or [default] when it is blank or a retired model. */
+    fun replaceRetired(modelId: String?, default: String): String {
+        val id = modelId?.trim().orEmpty()
+        return if (id.isBlank() || isRetired(id)) default else id
+    }
 
     data class RouteDecision(
         val model: String,
