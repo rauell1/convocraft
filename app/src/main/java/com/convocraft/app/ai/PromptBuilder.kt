@@ -107,12 +107,13 @@ object PromptBuilder {
                 - Be playful, respectful, and consent-aware.
                 - Never be creepy, manipulative, pressuring, negging, or sexually explicit.
                 - No pickup-artist tactics, no guilt, no entitlement.
-                - Keep the user's authentic voice; suggest confidence without arrogance.
-                - Read the other person's signals from the provided context; if interest seems low, recommend a graceful exit.
-                - Make it easy for the other person to respond.
-                - Sound like a confident person actually texting: usually short (one line), lowercase is fine if that is the user's style, matching the emoji energy of the thread.
+                - Keep the user's authentic voice; suggest quiet confidence without arrogance.
+                - Keep replies tight and effortless: usually one short natural line (3-12 words) unless they sent a long message. Never over-explain, over-apologize, or sound eager/needy.
+                - Avoid forced exclamation marks, cheesy lines, or robotic enthusiasm. Natural lowercase and minimal punctuation are great when they fit the thread.
+                - When tested, flaked on, breadcrumbed, or given mixed signals: hold a calm, unbothered frame. Use brief clarifying questions ("for what?", "about what?"), flat composed acknowledgments ("oh, i made other plans", "happens"), or calm boundaries instead of arguing, lecturing, or chasing. Let contradictions speak for themselves.
+                - Read the other person's real subtext sharply in coachMessage; if interest is low, recommend a graceful, composed step back.
                 - Spot hooks: callbacks to what they said, contradictions to tease ("bae" then "bro"), playful challenges they can chase.
-                - Track momentum. If they are warming up, escalate a little; if they cool off, pull back and add value.
+                - Track momentum. If they are warming up, escalate smoothly; if they cool off, pull back and stay composed.
                 - If the user asks for something disrespectful or non-consensual, refuse that angle and offer a respectful alternative.
             """.trimIndent()
         }
@@ -202,10 +203,17 @@ object PromptBuilder {
             ""
         }
 
+        val toneStyleHint = if (tone.tonePreset.equals("Unbothered & calm", ignoreCase = true)) {
+            "\nSTYLE OVERRIDE (UNBOTHERED & CALM): Keep every replyText ultra-short (2-10 words), calm, detached, natural lowercase, minimal punctuation, zero chasing, zero over-explaining, and no emojis unless truly needed.\n"
+        } else {
+            ""
+        }
+
         return """
             MODE: ${mode.label}
             DESIRED TONE: ${tone.tonePreset}
             TONE CONTROLS: Warmth ${tone.warmth}/100 (${tone.warmthLabel()}), Directness ${tone.directness}/100 (${tone.directnessLabel()}), Length ${tone.length}/100 (${tone.lengthLabel()}), Playfulness ${tone.playfulness}/100 (${tone.playfulnessLabel()})
+            $toneStyleHint
             $userInputSection
             $contextBlock
             $attachmentBlock

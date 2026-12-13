@@ -79,6 +79,7 @@ enum class ConversationMode(
             "Playful & warm",
             "Witty & light",
             "Confident & direct",
+            "Unbothered & calm",
             "Sweet & sincere",
             "Low-key & chill",
             "Bold flirt",

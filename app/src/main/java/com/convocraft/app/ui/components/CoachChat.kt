@@ -408,6 +408,7 @@ fun SuggestedReplyCard(
 
 private val REFINE_ACTIONS = listOf(
     "Shorter" to "Make it shorter and punchier.",
+    "Unbothered" to "Rewrite it in a calm, unbothered, low-investment style: ultra-short (2-8 words), zero over-explaining, no chasing, natural lowercase.",
     "Funnier" to "Make it funnier and more playful.",
     "Bolder" to "Make it bolder and more confident.",
     "Softer" to "Make it softer and warmer.",
