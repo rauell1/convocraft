@@ -193,6 +193,8 @@ private fun ConvoCraftAppRoot(
             webContextFetcher = container.webContextFetcher,
             nvidiaApiClient = container.nvidiaApiClient,
             conversationDao = container.database.conversationDao(),
+            personaDao = container.database.personaDao(),
+            chatStore = container.chatStore,
         ),
     )
     val historyViewModel: HistoryViewModel = viewModel(
@@ -337,6 +339,7 @@ private fun ConvoCraftAppRoot(
                     onClear = coachViewModel::clearDraft,
                     onClearError = coachViewModel::clearError,
                     onClearInfo = coachViewModel::clearInfo,
+                    chat = coachViewModel,
                 )
             }
 

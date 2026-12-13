@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -68,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -76,9 +77,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.convocraft.app.data.model.ConversationMode
 import com.convocraft.app.data.model.ReplyOption
+import android.speech.RecognizerIntent
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AddComment
+import com.convocraft.app.data.db.SavedPersonaEntity
+import com.convocraft.app.data.model.ChatTurn
 import com.convocraft.app.ui.components.AttachmentTray
+import com.convocraft.app.ui.components.ChatComposer
+import com.convocraft.app.ui.components.CoachChatBubble
+import com.convocraft.app.ui.components.CoachPromptChips
+import com.convocraft.app.ui.components.PersonaDialog
+import com.convocraft.app.ui.components.PersonaPickerRow
+import com.convocraft.app.ui.components.ProfileDialog
+import com.convocraft.app.ui.components.SuggestedReplyCard
+import com.convocraft.app.ui.components.TypingIndicator
+import com.convocraft.app.ui.components.UserChatBubble
+import com.convocraft.app.ui.components.VibeMeter
 import com.convocraft.app.ui.components.ModeSelectorRow
-import com.convocraft.app.ui.components.ReplyVariantCard
+import com.convocraft.app.viewmodel.CoachChatActions
 import com.convocraft.app.viewmodel.CoachUiState
 import kotlinx.coroutines.launch
 
@@ -106,6 +123,7 @@ fun CoachScreen(
     onClear: () -> Unit,
     onClearError: () -> Unit,
     onClearInfo: () -> Unit,
+    chat: CoachChatActions,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -149,6 +167,77 @@ fun CoachScreen(
     var showToneControls by rememberSaveable { mutableStateOf(false) }
     var showAddLinkDialog by rememberSaveable { mutableStateOf(false) }
     var linkUrlInput by rememberSaveable { mutableStateOf("") }
+
+    var showProfileDialog by rememberSaveable { mutableStateOf(false) }
+    var showNewPersonDialog by rememberSaveable { mutableStateOf(false) }
+    var editingPersona by remember { mutableStateOf<SavedPersonaEntity?>(null) }
+    var theyRepliedMode by rememberSaveable { mutableStateOf(false) }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            if (state.isChatActive) {
+                chat.onChatInputChanged(listOf(state.chatInput.trim(), spoken).filter { it.isNotBlank() }.joinToString(" "))
+            } else {
+                onInputTextChanged(listOf(state.inputText.trim(), spoken).filter { it.isNotBlank() }.joinToString(" "))
+            }
+        }
+    }
+    val startVoiceInput: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell your coach what's going on")
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: Exception) {
+            scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device.") }
+        }
+    }
+
+    if (showProfileDialog) {
+        ProfileDialog(
+            initial = state.profile,
+            onDismiss = { showProfileDialog = false },
+            onSave = { profile ->
+                showProfileDialog = false
+                chat.saveProfile(profile)
+            },
+        )
+    }
+
+    if (showNewPersonDialog) {
+        PersonaDialog(
+            initial = null,
+            onDismiss = { showNewPersonDialog = false },
+            onSave = { name, notes ->
+                showNewPersonDialog = false
+                chat.savePersona(null, name, notes)
+            },
+            onDelete = null,
+        )
+    }
+
+    editingPersona?.let { persona ->
+        PersonaDialog(
+            initial = persona,
+            onDismiss = { editingPersona = null },
+            onSave = { name, notes ->
+                editingPersona = null
+                chat.savePersona(persona.id, name, notes)
+            },
+            onDelete = {
+                editingPersona = null
+                chat.deletePersona(persona.id)
+            },
+        )
+    }
 
     if (showAddLinkDialog) {
         AlertDialog(
@@ -239,14 +328,11 @@ fun CoachScreen(
         }
     }
 
-    LaunchedEffect(state.options.size, state.activeSessionId) {
-        if (state.options.isNotEmpty()) {
-            // Scroll to the results area when new options arrive.
-            // Item 0 = header/input section, item 1 = results header.
-            val target = 1
-            if (listState.layoutInfo.totalItemsCount > target) {
-                listState.animateScrollToItem(target)
-            }
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(state.chatTurns.size, state.isGenerating, state.threadKey) {
+        if (state.isChatActive) {
+            val lastIndex = chatListState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) chatListState.animateScrollToItem(lastIndex)
         }
     }
 
@@ -259,22 +345,32 @@ fun CoachScreen(
             title = {
                 Column {
                     Text(
-                        text = "ConvoCraft",
+                        text = state.selectedPersona?.name?.takeIf { state.isChatActive } ?: "ConvoCraft",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Say it better.",
+                        text = when {
+                            state.isChatActive -> "${state.mode.label} coach"
+                            state.profile.firstName.isNotBlank() -> "Hey ${state.profile.firstName}, say it better."
+                            else -> "Say it better."
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
             actions = {
+                IconButton(onClick = { showProfileDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountCircle,
+                        contentDescription = "Your profile",
+                    )
+                }
                 IconButton(onClick = onClear) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Clear draft",
+                        imageVector = if (state.isChatActive) Icons.Outlined.AddComment else Icons.Outlined.DeleteOutline,
+                        contentDescription = if (state.isChatActive) "New chat" else "Clear draft",
                     )
                 }
             },
@@ -285,6 +381,39 @@ fun CoachScreen(
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
+            if (state.isChatActive) {
+                CoachChatBody(
+                    state = state,
+                    listState = chatListState,
+                    theyRepliedMode = theyRepliedMode,
+                    onToggleTheyReplied = { theyRepliedMode = !theyRepliedMode },
+                    chat = chat,
+                    onTonePresetSelected = onTonePresetSelected,
+                    onAddImage = { imagePicker.launch(arrayOf("image/*")) },
+                    onAddPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
+                    onAddLink = { showAddLinkDialog = true },
+                    onMic = startVoiceInput,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onSend = {
+                        if (theyRepliedMode && state.chatInput.isNotBlank()) {
+                            chat.sendTheyReplied(state.chatInput)
+                            theyRepliedMode = false
+                        } else {
+                            chat.sendChatMessage(state.chatInput)
+                        }
+                    },
+                    onRefine = onRefine,
+                    onCopy = { option ->
+                        clipboard.setText(AnnotatedString(option.replyText))
+                        chat.onReplyCopied(option)
+                        scope.launch { snackbarHostState.showSnackbar("Copied. Go send it.") }
+                    },
+                    onShare = { option -> shareText(context, option.replyText) },
+                    onSelectPersona = chat::selectPersona,
+                    onAddPersona = { showNewPersonDialog = true },
+                    onEditPersona = { editingPersona = it },
+                )
+            } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -307,6 +436,37 @@ fun CoachScreen(
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
 
+                    PersonaPickerRow(
+                        personas = state.personas,
+                        selectedId = state.selectedPersonaId,
+                        onSelect = chat::selectPersona,
+                        onAdd = { showNewPersonDialog = true },
+                        onEdit = { editingPersona = it },
+                    )
+
+                    if (state.profile.isEmpty) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showProfileDialog = true },
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "Make replies sound like you",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = "Tell your coach your name, how you text, and a few real messages. Takes 30 seconds.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -322,7 +482,15 @@ fun CoachScreen(
                                     .height(180.dp),
                                 label = { Text("Message or situation") },
                                 placeholder = {
-                                    Text("Paste the message you received, or describe what you need to say…")
+                                    Text(
+                                        state.selectedPersona?.let { "Paste ${it.name}'s texts or tell me what's going on…" }
+                                            ?: "Paste the message you received, or describe what you need to say…",
+                                    )
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = startVoiceInput) {
+                                        Icon(Icons.Outlined.Mic, contentDescription = "Speak")
+                                    }
                                 },
                                 shape = RoundedCornerShape(16.dp),
                             )
@@ -513,73 +681,130 @@ fun CoachScreen(
                 }
             }
 
-            if (state.options.isNotEmpty()) {
-                item(key = "results_header") {
-                    Column(modifier = Modifier.padding(top = 4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Your drafts",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            if (state.lastModelUsed.isNotBlank()) {
-                                Text(
-                                    text = state.lastModelUsed.substringAfterLast('/'),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (state.contextSummary.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = state.contextSummary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                itemsIndexed(
-                    items = state.options,
-                    key = { index, option -> "${state.activeSessionId ?: "new"}_${index}_${option.toneLabel}" },
-                ) { index, option ->
-                    ReplyVariantCard(
-                        option = option,
-                        index = index,
-                        onCopy = { selected ->
-                            clipboard.setText(AnnotatedString(selected.replyText))
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Copied to clipboard")
-                            }
-                        },
-                        onShare = { selected ->
-                            shareText(context, selected.replyText)
-                        },
-                        onRefine = onRefine,
-                    )
-                }
-
-                item(key = "results_footer") {
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            } else if (!state.isGenerating) {
+            if (!state.isGenerating) {
                 item(key = "empty_state") {
                     EmptyCoachState()
                 }
             }
         }
 
+            }
+
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (state.isChatActive) 150.dp else 0.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun CoachChatBody(
+    state: CoachUiState,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    theyRepliedMode: Boolean,
+    onToggleTheyReplied: () -> Unit,
+    chat: CoachChatActions,
+    onTonePresetSelected: (String) -> Unit,
+    onAddImage: () -> Unit,
+    onAddPdf: () -> Unit,
+    onAddLink: () -> Unit,
+    onMic: () -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onSend: () -> Unit,
+    onRefine: (ReplyOption, String) -> Unit,
+    onCopy: (ReplyOption) -> Unit,
+    onShare: (ReplyOption) -> Unit,
+    onSelectPersona: (String?) -> Unit,
+    onAddPersona: () -> Unit,
+    onEditPersona: (SavedPersonaEntity) -> Unit,
+) {
+    val lastCoachId = state.chatTurns.lastOrNull { it.role == ChatTurn.Role.COACH }?.id
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "persona_row") {
+                PersonaPickerRow(
+                    personas = state.personas,
+                    selectedId = state.selectedPersonaId,
+                    onSelect = onSelectPersona,
+                    onAdd = onAddPersona,
+                    onEdit = onEditPersona,
+                )
+            }
+            state.latestVibe?.let { vibe ->
+                item(key = "vibe") {
+                    VibeMeter(vibe = vibe, previous = state.previousVibe)
+                }
+            }
+            items(items = state.chatTurns, key = { it.id }) { turn ->
+                when (turn.role) {
+                    ChatTurn.Role.USER -> UserChatBubble(turn = turn)
+                    ChatTurn.Role.COACH -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CoachChatBubble(turn = turn)
+                        val isLatest = turn.id == lastCoachId
+                        val shown = if (isLatest) turn.options else turn.options.take(1)
+                        shown.forEachIndexed { index, option ->
+                            SuggestedReplyCard(
+                                option = option,
+                                feedback = state.feedback["${turn.id}_$index"] ?: 0,
+                                onCopy = { onCopy(option) },
+                                onShare = { onShare(option) },
+                                onRate = { value -> chat.rateOption(turn.id, index, value) },
+                                onRefine = { instruction -> onRefine(option, instruction) },
+                                modifier = if (isLatest) Modifier else Modifier.alpha(0.7f),
+                            )
+                        }
+                    }
+                }
+            }
+            if (state.isGenerating) {
+                item(key = "typing") { TypingIndicator() }
+            } else {
+                item(key = "chips") {
+                    CoachPromptChips(
+                        followUpQuestions = state.followUpQuestions,
+                        quickActions = state.quickActions,
+                        onQuestionTapped = { question -> chat.onChatInputChanged("$question ") },
+                        onQuickAction = { action -> chat.sendChatMessage(action) },
+                    )
+                }
+            }
+            item(key = "bottom_space") { Spacer(modifier = Modifier.height(4.dp)) }
+        }
+
+        if (state.isProcessingAttachment) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        ChatComposer(
+            value = state.chatInput,
+            onValueChange = chat::onChatInputChanged,
+            placeholder = state.selectedPersona?.let { "Paste ${it.name}'s texts or tell me what's going on" }
+                ?: "Paste their texts or tell me what's going on",
+            pendingAttachments = state.attachments,
+            isBusy = state.isGenerating || state.isProcessingAttachment,
+            theyRepliedMode = theyRepliedMode,
+            onToggleTheyReplied = onToggleTheyReplied,
+            tonePresets = state.mode.tonePresets,
+            selectedTone = state.tone.tonePreset,
+            onToneSelected = onTonePresetSelected,
+            onAddImage = onAddImage,
+            onAddPdf = onAddPdf,
+            onAddLink = onAddLink,
+            onMic = onMic,
+            onRemoveAttachment = onRemoveAttachment,
+            onSend = onSend,
+            modifier = Modifier.imePadding(),
+        )
     }
 }
 
