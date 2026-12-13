@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.convocraft.app.BuildConfig
+import com.convocraft.app.ai.ModelRouter
 import com.convocraft.app.data.model.ConversationMode
 import com.convocraft.app.data.model.UserProfile
 import kotlinx.coroutines.Dispatchers
@@ -190,9 +191,12 @@ class AppPreferences private constructor(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = appContext.dataStore.data.map { prefs ->
         AppSettings(
-            textModel = prefs[Keys.TEXT_MODEL] ?: BuildConfig.DEFAULT_TEXT_MODEL,
-            visionModel = prefs[Keys.VISION_MODEL] ?: BuildConfig.DEFAULT_VISION_MODEL,
-            fallbackTextModel = prefs[Keys.FALLBACK_TEXT_MODEL] ?: BuildConfig.FALLBACK_TEXT_MODEL,
+            textModel = ModelRouter.replaceRetired(prefs[Keys.TEXT_MODEL], BuildConfig.DEFAULT_TEXT_MODEL),
+            visionModel = ModelRouter.replaceRetired(prefs[Keys.VISION_MODEL], BuildConfig.DEFAULT_VISION_MODEL),
+            fallbackTextModel = ModelRouter.replaceRetired(
+                prefs[Keys.FALLBACK_TEXT_MODEL],
+                BuildConfig.FALLBACK_TEXT_MODEL,
+            ),
             redactPii = prefs[Keys.REDACT_PII] ?: true,
             fastMode = prefs[Keys.FAST_MODE] ?: true,
             defaultMode = ConversationMode.fromId(prefs[Keys.DEFAULT_MODE]),
