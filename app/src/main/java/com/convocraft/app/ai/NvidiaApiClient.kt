@@ -408,17 +408,24 @@ class NvidiaApiClient {
     fun parseReplyResponse(raw: String): AiReplyResponse {
         val withoutThink = raw.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
         val cleaned = stripCodeFences(withoutThink).trim()
-        // Try direct parse first.
-        decodeTolerant(cleaned)?.let { return normalize(it) }
 
-        // Try to extract a JSON object from surrounding text.
-        val jsonSlice = extractJsonObject(cleaned)
-        if (jsonSlice != null) {
-            decodeTolerant(jsonSlice)?.let { return normalize(it) }
+        // Strict decode, then structural repair, then regex salvage of the replies.
+        ModelJsonRepair.parse(cleaned)?.let { return normalize(it) }
+
+        // Nothing reply-shaped in there. Never show raw JSON to the user.
+        val looksLikeJson = cleaned.trimStart().startsWith("{") || cleaned.contains("\"options\"")
+        if (looksLikeJson) {
+            return normalize(
+                AiReplyResponse(
+                    contextSummary = "The coach's answer came back garbled.",
+                    coachMessage = "That answer came back scrambled on my end. Tap send again and I'll redo it.",
+                    options = emptyList(),
+                ),
+            )
         }
 
-        // Last resort: treat the whole text as a single reply.
-        val fallbackText = cleaned.ifBlank { raw.trim() }
+        // Plain prose: the model answered without JSON, so use the text as a single draft.
+        val fallbackText = ModelJsonRepair.humanizeDashes(cleaned.ifBlank { raw.trim() })
         return AiReplyResponse(
             contextSummary = "Draft generated from model response.",
             options = listOf(
@@ -493,68 +500,6 @@ class NvidiaApiClient {
                 .trim()
         }
         return trimmed
-    }
-
-    /**
-     * Decodes the model JSON. If strict decoding fails (for example the model returned
-     * "vibe" as a plain string), the optional coaching fields are coerced or dropped and
-     * decoding is retried so the reply options are never lost.
-     */
-    private fun decodeTolerant(text: String): AiReplyResponse? {
-        try {
-            val parsed = json.decodeFromString(AiReplyResponse.serializer(), text)
-            if (parsed.options.isNotEmpty()) return parsed
-        } catch (_: Exception) {
-            // Try the sanitized path below.
-        }
-        return try {
-            val root = json.parseToJsonElement(text) as? JsonObject ?: return null
-            val sanitized = buildJsonObject {
-                root.forEach { (key, value) ->
-                    when (key) {
-                        "vibe" -> when (value) {
-                            is JsonObject -> {
-                                val label = (value["label"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                                val score = (value["score"] as? JsonPrimitive)?.contentOrNull
-                                    ?.filter { it.isDigit() }?.toIntOrNull() ?: -1
-                                put("vibe", buildJsonObject {
-                                    put("label", label)
-                                    put("score", score)
-                                })
-                            }
-                            is JsonPrimitive -> put("vibe", buildJsonObject {
-                                put("label", value.contentOrNull.orEmpty())
-                                put("score", -1)
-                            })
-                            else -> Unit
-                        }
-                        "followUpQuestions", "quickActions", "newFacts" -> {
-                            val items = when (value) {
-                                is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                                is JsonPrimitive -> listOfNotNull(value.contentOrNull)
-                                else -> emptyList()
-                            }
-                            put(key, buildJsonArray { items.forEach { add(JsonPrimitive(it)) } })
-                        }
-                        "coachMessage", "contextSummary" -> {
-                            (value as? JsonPrimitive)?.contentOrNull?.let { put(key, it) }
-                        }
-                        else -> put(key, value)
-                    }
-                }
-            }
-            val parsed = json.decodeFromJsonElement(AiReplyResponse.serializer(), sanitized)
-            parsed.takeIf { it.options.isNotEmpty() }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun extractJsonObject(text: String): String? {
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return text.substring(start, end + 1)
     }
 
     private fun backoffMs(attempt: Int): Long {

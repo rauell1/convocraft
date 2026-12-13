@@ -155,6 +155,8 @@ object PromptBuilder {
             }
 
             vibe.score is an integer 0-100 for how receptive/positive the other side seems (use -1 if there is no other person, e.g. a brand new message).
+            JSON rules: one root object that closes only once, at the very end. Every list field is a JSON array of strings, never one comma separated string. No text before or after the JSON.
+            Never use the em dash or en dash characters anywhere; use a comma or a period instead.
             Generate exactly 3 distinct options (safer, balanced, bolder) unless asked for one.
             Keep strategyNote brief (1 sentence) and riskFlags empty unless there is a real risk.
             Each replyText must be natural and ready to send.
