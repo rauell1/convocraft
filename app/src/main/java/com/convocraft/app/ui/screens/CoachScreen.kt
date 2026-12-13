@@ -694,6 +694,7 @@ fun CoachScreen(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .imePadding()
                     .padding(bottom = if (state.isChatActive) 150.dp else 0.dp),
             )
         }

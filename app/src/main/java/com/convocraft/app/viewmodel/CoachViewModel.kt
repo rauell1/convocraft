@@ -576,10 +576,10 @@ class CoachViewModel(
 
                 val startedMs = System.currentTimeMillis()
                 val maxTokens = when {
-                    !settings.fastMode -> 2400
-                    route.isMultimodal -> 1400
-                    state.tone.length >= 75 -> 1500
-                    else -> 1280
+                    !settings.fastMode -> 2200
+                    route.isMultimodal -> 1200
+                    state.tone.length >= 75 -> 1300
+                    else -> 1100
                 }
 
                 val result = generateWithOptionalFallback(
@@ -905,7 +905,10 @@ class CoachViewModel(
             )
         } catch (primaryError: NvidiaApiException) {
             val fallbackModel = ModelRouter.fallbackTextModel(settings)
-            val canFallback = !route.isMultimodal &&
+            val fallbackSupportsVision = ModelRouter.PRESETS
+                .firstOrNull { it.id.equals(fallbackModel, ignoreCase = true) }
+                ?.supportsVision == true
+            val canFallback = (!route.isMultimodal || fallbackSupportsVision) &&
                 fallbackModel.isNotBlank() &&
                 !fallbackModel.equals(route.model, ignoreCase = true)
             if (!canFallback) throw primaryError
@@ -920,7 +923,7 @@ class CoachViewModel(
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
                     attachments = attachments,
-                    isMultimodal = false,
+                    isMultimodal = route.isMultimodal,
                     temperature = temperature,
                     maxTokens = maxTokens,
                     fastMode = settings.fastMode,

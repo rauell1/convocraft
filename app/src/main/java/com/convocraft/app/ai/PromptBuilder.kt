@@ -125,7 +125,8 @@ object PromptBuilder {
             ${buildPersonalizationBlock(personal)}
             CORE RULES:
             - Use the user's provided message/context and any attached screenshot/photo/PDF/report content.
-            - If an attachment contains visible text, treat it as the conversation or document to analyze.
+            - If an attachment contains visible text, treat it as the conversation or document to analyze. Lines tagged [ME] are messages the user ALREADY sent; lines tagged [THEM] are from the other person.
+            - NEVER repeat or re-send a message the user already sent ([ME]) or recycle an old draft from an earlier turn. Always respond to the OTHER person's LATEST message.
             - If the user pasted a message they received, draft replies TO that message (not a rewrite of it).
             - If the user asks to draft a new message/email, draft it.
             - Be specific and practical. No generic platitudes.
@@ -138,28 +139,25 @@ object PromptBuilder {
             OUTPUT FORMAT (STRICT):
             Return ONLY valid compact JSON (no markdown fences, no commentary, no extra text) matching this exact schema:
             {
-              "contextSummary": "One concise sentence (max 15 words) summarizing the situation.",
-              "coachMessage": "2-4 sentences spoken directly to the user like a sharp, supportive friend who knows them. Use their first name when known. Read between the lines (what the other person is really signaling), say which option you would send and why, and answer any question the user just asked. Specific, warm, never generic.",
-              "vibe": { "label": "2-4 word read of the other side, e.g. Warm and curious, Testing you, Annoyed but fair", "score": 0 },
-              "followUpQuestions": ["Up to 3 short questions you would ask the user so the next round is more personal. Empty if you already have enough."],
-              "quickActions": ["3-4 tap-able next moves, max 5 words each, tailored to THIS conversation, e.g. Make it funnier, Suggest a date, Push back on price"],
-              "newFacts": ["Durable facts you just learned about the OTHER person worth remembering next time, e.g. Moved to Canada this summer. Empty if none."],
+              "contextSummary": "One concise sentence (max 15 words).",
+              "coachMessage": "1-2 punchy sentences spoken directly to the user like a sharp friend. Use their first name when known, read the signal, and say which option to send.",
+              "vibe": { "label": "2-4 word read", "score": 0 },
+              "followUpQuestions": ["0-2 short questions if needed, else []"],
+              "quickActions": ["2-3 short next moves, max 4 words each"],
+              "newFacts": ["Durable facts about the OTHER person, else []"],
               "options": [
                 {
                   "toneLabel": "2-3 word label",
                   "replyText": "The full send-ready reply.",
-                  "strategyNote": "One crisp sentence explaining why this works.",
-                  "riskFlags": ["Optional short flag"]
+                  "strategyNote": "One brief phrase (under 15 words) explaining why.",
+                  "riskFlags": []
                 }
               ]
             }
 
-            vibe.score is an integer 0-100 for how receptive/positive the other side seems (use -1 if there is no other person, e.g. a brand new message).
-            JSON rules: one root object that closes only once, at the very end. Every list field is a JSON array of strings, never one comma separated string. No text before or after the JSON.
-            Never use the em dash or en dash characters anywhere; use a comma or a period instead.
-            Generate exactly 3 distinct options (safer, balanced, bolder) unless asked for one.
-            Keep strategyNote brief (1 sentence) and riskFlags empty unless there is a real risk.
-            Each replyText must be natural and ready to send.
+            vibe.score is an integer 0-100 for how receptive/positive the other side seems (use -1 if there is no other person).
+            JSON rules: one valid JSON object only. Keep every field concise so the response stays fast. Never use em dash or en dash characters anywhere.
+            Generate exactly 3 distinct options (safer, balanced, bolder) unless asked for one. Each replyText must be natural and ready to send.
         """.trimIndent()
     }
 
@@ -195,24 +193,27 @@ object PromptBuilder {
             """.trimIndent()
         } else ""
 
+        val userInputSection = if (latestUserTurn.isNullOrBlank()) {
+            """
+            USER INPUT / MESSAGE RECEIVED:
+            ${userInput.trim().ifEmpty { "(No typed message provided. Use the attachments/context.)" }}
+            """.trimIndent()
+        } else {
+            ""
+        }
+
         return """
             MODE: ${mode.label}
             DESIRED TONE: ${tone.tonePreset}
-            TONE CONTROLS:
-            - Warmth: ${tone.warmth}/100 (${tone.warmthLabel()})
-            - Directness: ${tone.directness}/100 (${tone.directnessLabel()})
-            - Length: ${tone.length}/100 (${tone.lengthLabel()})
-            - Playfulness: ${tone.playfulness}/100 (${tone.playfulnessLabel()})
-
-            USER INPUT / MESSAGE RECEIVED:
-            ${userInput.trim().ifEmpty { "(No typed message provided. Use the attachments/context.)" }}
+            TONE CONTROLS: Warmth ${tone.warmth}/100 (${tone.warmthLabel()}), Directness ${tone.directness}/100 (${tone.directnessLabel()}), Length ${tone.length}/100 (${tone.lengthLabel()}), Playfulness ${tone.playfulness}/100 (${tone.playfulnessLabel()})
+            $userInputSection
             $contextBlock
             $attachmentBlock
             $webSearchBlock
             $refineBlock
             $chatBlock
 
-            Task: Produce the JSON response now.
+            Task: Produce the compact JSON response now.
         """.trimIndent().trim()
     }
 
@@ -255,25 +256,22 @@ object PromptBuilder {
     ): String {
         if (latestUserTurn.isNullOrBlank()) return ""
         val parts = mutableListOf<String>()
-        val recent = chatHistory.takeLast(10)
+        val recent = chatHistory.takeLast(6)
         if (recent.isNotEmpty()) {
             parts += "CONVERSATION WITH YOUR COACHEE SO FAR:"
             recent.forEach { turn ->
                 val who = if (turn.role == ChatTurn.Role.USER) "USER" else "COACH (you)"
-                parts += "$who: ${turn.text.take(700)}"
+                parts += "$who: ${turn.text.take(350)}"
             }
         }
         if (previousOptions.isNotEmpty()) {
-            parts += "DRAFTS YOU LAST SUGGESTED:"
-            previousOptions.take(3).forEachIndexed { i, o -> parts += "${i + 1}. ${o.take(500)}" }
+            parts += "EARLIER DRAFTS (DO NOT REPEAT OR RECYCLE THESE UNLESS THE USER ASKS TO TWEAK ONE):"
+            previousOptions.take(3).forEachIndexed { i, o -> parts += "${i + 1}. ${o.take(180)}" }
         }
-        parts += "LATEST MESSAGE FROM THE USER:"
+        parts += "LATEST MESSAGE FROM THE USER (PRIORITIZE THIS ABOVE EARLIER CONTEXT):"
         parts += latestUserTurn.trim()
         parts += """
-            Respond to that latest message as their coach. If they asked a question, answer it directly in coachMessage.
-            If they shared new info (an answer, the other person's new reply, a preference), use it and acknowledge it naturally.
-            If the other person replied, your options are the NEXT message to send in that thread.
-            Always return fresh options that reflect the whole conversation.
+            Focus primarily on that LATEST MESSAGE. If the other person just sent a new reply, draft 3 brand-new NEXT replies directly to THAT latest message. Do NOT repeat or recycle earlier drafts or messages the user already sent.
         """.trimIndent()
         return "\n" + parts.joinToString("\n")
     }
@@ -289,7 +287,7 @@ object PromptBuilder {
                 is AttachmentItem.TextInput -> {
                     parts += """
                         [${index + 1}] TEXT NOTE (${item.displayName}):
-                        ${item.text.take(6000)}
+                        ${item.text.take(2500)}
                     """.trimIndent()
                 }
 

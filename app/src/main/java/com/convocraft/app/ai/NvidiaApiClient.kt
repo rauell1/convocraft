@@ -186,8 +186,13 @@ class NvidiaApiClient {
     private fun executeOnce(
         request: GenerationRequest,
         includeThinkingKwargs: Boolean = true,
+        includeJsonFormat: Boolean = true,
     ): GenerationResult {
-        val payload = buildPayload(request, includeThinkingKwargs = includeThinkingKwargs)
+        val payload = buildPayload(
+            request = request,
+            includeThinkingKwargs = includeThinkingKwargs,
+            includeJsonFormat = includeJsonFormat,
+        )
         val httpRequest = Request.Builder()
             .url("${BuildConfig.NIM_BASE_URL}/chat/completions")
             .addHeader("Authorization", "Bearer ${request.apiKey.trim()}")
@@ -199,13 +204,13 @@ class NvidiaApiClient {
         client.newCall(httpRequest).execute().use { response ->
             if (!response.isSuccessful) {
                 val body = response.body?.string().orEmpty()
-                // If an endpoint rejects chat_template_kwargs, retry once without it.
-                if (includeThinkingKwargs &&
-                    request.fastMode &&
-                    supportsThinkingToggle(request.model) &&
-                    (response.code == 400 || response.code == 422)
-                ) {
-                    return executeOnce(request, includeThinkingKwargs = false)
+                // If an endpoint rejects response_format or chat_template_kwargs, retry cleanly without them.
+                if ((response.code == 400 || response.code == 422) && (includeJsonFormat || (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)))) {
+                    return executeOnce(
+                        request = request,
+                        includeThinkingKwargs = false,
+                        includeJsonFormat = false,
+                    )
                 }
                 throw NvidiaApiException(
                     statusCode = response.code,
@@ -235,6 +240,16 @@ class NvidiaApiClient {
             }
 
             val parsed = parseReplyResponse(content)
+            val isGarbled = parsed.options.size == 1 &&
+                parsed.options.first().riskFlags.contains("Generation error")
+            if (isGarbled) {
+                throw NvidiaApiException(
+                    statusCode = response.code,
+                    message = "The model returned a scrambled response. Retrying or switching models.",
+                    isRetryable = true,
+                )
+            }
+
             return GenerationResult(
                 response = parsed,
                 rawContent = content,
@@ -302,6 +317,7 @@ class NvidiaApiClient {
     private fun buildPayload(
         request: GenerationRequest,
         includeThinkingKwargs: Boolean = true,
+        includeJsonFormat: Boolean = true,
     ): JsonObject {
         return buildJsonObject {
             put("model", request.model)
@@ -316,6 +332,11 @@ class NvidiaApiClient {
             put("top_p", 0.9)
             put("max_tokens", request.maxTokens)
             put("stream", true)
+            if (includeJsonFormat) {
+                put("response_format", buildJsonObject {
+                    put("type", "json_object")
+                })
+            }
             if (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)) {
                 put("chat_template_kwargs", buildJsonObject {
                     put("enable_thinking", false)
