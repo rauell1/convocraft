@@ -22,6 +22,19 @@ data class ReplyOption(
 )
 
 /**
+ * The coach's read on how receptive / positive the other side is.
+ * score: 0 (cold, hostile, uninterested) to 100 (warm, very receptive). -1 means unknown.
+ */
+@Serializable
+data class VibeRead(
+    @SerialName("label")
+    val label: String = "",
+
+    @SerialName("score")
+    val score: Int = -1,
+)
+
+/**
  * Top-level structured response expected from the model.
  */
 @Serializable
@@ -31,4 +44,23 @@ data class AiReplyResponse(
 
     @SerialName("contextSummary")
     val contextSummary: String = "",
+
+    /** Conversational, personal message from the coach to the user. */
+    @SerialName("coachMessage")
+    val coachMessage: String = "",
+
+    @SerialName("vibe")
+    val vibe: VibeRead? = null,
+
+    /** Questions the coach asks the user to personalize the next round. */
+    @SerialName("followUpQuestions")
+    val followUpQuestions: List<String> = emptyList(),
+
+    /** Short tap-able next moves, e.g. "Make it funnier". */
+    @SerialName("quickActions")
+    val quickActions: List<String> = emptyList(),
+
+    /** New durable facts learned about the other person, saved to their profile. */
+    @SerialName("newFacts")
+    val newFacts: List<String> = emptyList(),
 )

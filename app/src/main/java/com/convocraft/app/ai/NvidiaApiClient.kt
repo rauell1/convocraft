@@ -409,22 +409,12 @@ class NvidiaApiClient {
         val withoutThink = raw.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
         val cleaned = stripCodeFences(withoutThink).trim()
         // Try direct parse first.
-        try {
-            val parsed = json.decodeFromString(AiReplyResponse.serializer(), cleaned)
-            if (parsed.options.isNotEmpty()) return normalize(parsed)
-        } catch (_: Exception) {
-            // Fall through to recovery.
-        }
+        decodeTolerant(cleaned)?.let { return normalize(it) }
 
         // Try to extract a JSON object from surrounding text.
         val jsonSlice = extractJsonObject(cleaned)
         if (jsonSlice != null) {
-            try {
-                val parsed = json.decodeFromString(AiReplyResponse.serializer(), jsonSlice)
-                if (parsed.options.isNotEmpty()) return normalize(parsed)
-            } catch (_: Exception) {
-                // Fall through.
-            }
+            decodeTolerant(jsonSlice)?.let { return normalize(it) }
         }
 
         // Last resort: treat the whole text as a single reply.
@@ -466,9 +456,24 @@ class NvidiaApiClient {
             )
         }
 
+        fun cleanList(items: List<String>, max: Int, maxChars: Int): List<String> = items
+            .map { it.trim().trim('"') }
+            .filter { it.isNotBlank() && it.length <= maxChars }
+            .distinctBy { it.lowercase() }
+            .take(max)
+
+        val vibe = response.vibe
+            ?.let { it.copy(label = it.label.trim(), score = it.score.coerceIn(-1, 100)) }
+            ?.takeIf { it.label.isNotBlank() || it.score >= 0 }
+
         return response.copy(
             contextSummary = response.contextSummary.trim(),
             options = finalOptions,
+            coachMessage = response.coachMessage.trim(),
+            vibe = vibe,
+            followUpQuestions = cleanList(response.followUpQuestions, max = 3, maxChars = 160),
+            quickActions = cleanList(response.quickActions, max = 4, maxChars = 40),
+            newFacts = cleanList(response.newFacts, max = 4, maxChars = 140),
         )
     }
 
@@ -488,6 +493,61 @@ class NvidiaApiClient {
                 .trim()
         }
         return trimmed
+    }
+
+    /**
+     * Decodes the model JSON. If strict decoding fails (for example the model returned
+     * "vibe" as a plain string), the optional coaching fields are coerced or dropped and
+     * decoding is retried so the reply options are never lost.
+     */
+    private fun decodeTolerant(text: String): AiReplyResponse? {
+        try {
+            val parsed = json.decodeFromString(AiReplyResponse.serializer(), text)
+            if (parsed.options.isNotEmpty()) return parsed
+        } catch (_: Exception) {
+            // Try the sanitized path below.
+        }
+        return try {
+            val root = json.parseToJsonElement(text) as? JsonObject ?: return null
+            val sanitized = buildJsonObject {
+                root.forEach { (key, value) ->
+                    when (key) {
+                        "vibe" -> when (value) {
+                            is JsonObject -> {
+                                val label = (value["label"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                                val score = (value["score"] as? JsonPrimitive)?.contentOrNull
+                                    ?.filter { it.isDigit() }?.toIntOrNull() ?: -1
+                                put("vibe", buildJsonObject {
+                                    put("label", label)
+                                    put("score", score)
+                                })
+                            }
+                            is JsonPrimitive -> put("vibe", buildJsonObject {
+                                put("label", value.contentOrNull.orEmpty())
+                                put("score", -1)
+                            })
+                            else -> Unit
+                        }
+                        "followUpQuestions", "quickActions", "newFacts" -> {
+                            val items = when (value) {
+                                is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                                is JsonPrimitive -> listOfNotNull(value.contentOrNull)
+                                else -> emptyList()
+                            }
+                            put(key, buildJsonArray { items.forEach { add(JsonPrimitive(it)) } })
+                        }
+                        "coachMessage", "contextSummary" -> {
+                            (value as? JsonPrimitive)?.contentOrNull?.let { put(key, it) }
+                        }
+                        else -> put(key, value)
+                    }
+                }
+            }
+            val parsed = json.decodeFromJsonElement(AiReplyResponse.serializer(), sanitized)
+            parsed.takeIf { it.options.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractJsonObject(text: String): String? {

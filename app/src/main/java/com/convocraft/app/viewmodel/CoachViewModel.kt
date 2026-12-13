@@ -9,16 +9,24 @@ import com.convocraft.app.ai.GenerationRequest
 import com.convocraft.app.ai.ModelRouter
 import com.convocraft.app.ai.NvidiaApiClient
 import com.convocraft.app.ai.NvidiaApiException
+import com.convocraft.app.ai.PersonalContext
 import com.convocraft.app.ai.PromptBuilder
 import com.convocraft.app.ai.ToneControls
 import com.convocraft.app.ai.WebContextFetcher
 import com.convocraft.app.ai.WebSearchResult
+import com.convocraft.app.data.chat.ChatStore
 import com.convocraft.app.data.db.ConversationDao
 import com.convocraft.app.data.db.ConversationSessionEntity
 import com.convocraft.app.data.db.DraftReplyEntity
+import com.convocraft.app.data.db.PersonaDao
+import com.convocraft.app.data.db.SavedPersonaEntity
 import com.convocraft.app.data.model.AttachmentItem
+import com.convocraft.app.data.model.ChatThread
+import com.convocraft.app.data.model.ChatTurn
 import com.convocraft.app.data.model.ConversationMode
 import com.convocraft.app.data.model.ReplyOption
+import com.convocraft.app.data.model.UserProfile
+import com.convocraft.app.data.model.VibeRead
 import com.convocraft.app.data.prefs.AppPreferences
 import com.convocraft.app.privacy.PiiRedactor
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +57,46 @@ data class CoachUiState(
     val webSearchEnabled: Boolean = false,
     val webSearchQuery: String = "",
     val recentLinks: List<String> = emptyList(),
-)
+    // ---- Personalization + interactive coaching ----
+    val profile: UserProfile = UserProfile(),
+    val personas: List<SavedPersonaEntity> = emptyList(),
+    val selectedPersonaId: String? = null,
+    val threadKey: String = ChatStore.SCRATCH_KEY,
+    val chatTurns: List<ChatTurn> = emptyList(),
+    val chatInput: String = "",
+    val feedback: Map<String, Int> = emptyMap(),
+    val followUpQuestions: List<String> = emptyList(),
+    val quickActions: List<String> = emptyList(),
+    val contextDigest: String = "",
+) {
+    val selectedPersona: SavedPersonaEntity?
+        get() = personas.firstOrNull { it.id == selectedPersonaId }
+
+    val isChatActive: Boolean
+        get() = chatTurns.isNotEmpty()
+
+    /** Latest coach vibe and the one before it, for the trend arrow. */
+    val latestVibe: VibeRead?
+        get() = chatTurns.lastOrNull { it.role == ChatTurn.Role.COACH && it.vibe != null }?.vibe
+
+    val previousVibe: VibeRead?
+        get() = chatTurns.filter { it.role == ChatTurn.Role.COACH && it.vibe != null }
+            .dropLast(1).lastOrNull()?.vibe
+}
+
+/** Actions for the personalized, interactive coaching chat. */
+interface CoachChatActions {
+    fun onChatInputChanged(value: String)
+    fun sendChatMessage(text: String)
+    fun sendTheyReplied(text: String)
+    fun rateOption(turnId: String, index: Int, value: Int)
+    fun onReplyCopied(option: ReplyOption)
+    fun selectPersona(personaId: String?)
+    fun savePersona(id: String?, name: String, notes: String)
+    fun deletePersona(id: String)
+    fun saveProfile(profile: UserProfile)
+    fun startNewChat()
+}
 
 class CoachViewModel(
     private val appPreferences: AppPreferences,
@@ -57,7 +104,9 @@ class CoachViewModel(
     private val webContextFetcher: WebContextFetcher,
     private val nvidiaApiClient: NvidiaApiClient,
     private val conversationDao: ConversationDao,
-) : ViewModel() {
+    private val personaDao: PersonaDao,
+    private val chatStore: ChatStore,
+) : ViewModel(), CoachChatActions {
 
     private val _uiState = MutableStateFlow(CoachUiState())
     val uiState: StateFlow<CoachUiState> = _uiState.asStateFlow()
@@ -74,6 +123,22 @@ class CoachViewModel(
                     tone = state.tone.copy(tonePreset = mode.defaultTone),
                     recentLinks = settings.recentLinks,
                 )
+            }
+            restoreThread(ChatStore.SCRATCH_KEY, personaId = null)
+        }
+        viewModelScope.launch {
+            appPreferences.profileFlow.collect { profile ->
+                _uiState.update { it.copy(profile = profile) }
+            }
+        }
+        viewModelScope.launch {
+            personaDao.observePersonas().collect { personas ->
+                _uiState.update { state ->
+                    state.copy(
+                        personas = personas,
+                        selectedPersonaId = state.selectedPersonaId?.takeIf { id -> personas.any { it.id == id } },
+                    )
+                }
             }
         }
     }
@@ -139,15 +204,7 @@ class CoachViewModel(
     }
 
     fun clearDraft() {
-        _uiState.update {
-            CoachUiState(
-                mode = it.mode,
-                tone = ToneControls(tonePreset = it.mode.defaultTone),
-                showContextField = it.showContextField,
-                webSearchEnabled = it.webSearchEnabled,
-                recentLinks = it.recentLinks,
-            )
-        }
+        startNewChat()
     }
 
     fun toggleWebSearch() {
@@ -260,19 +317,200 @@ class CoachViewModel(
         }
     }
 
+    /** Kicks off a thread from the start form (message box + attachments). */
     fun generateReplies() {
         val state = _uiState.value
-        if (state.isGenerating) return
-
         val hasInput = state.inputText.isNotBlank() || state.attachments.isNotEmpty()
         if (!hasInput) {
             _uiState.update { it.copy(errorMessage = "Add a message, screenshot, or document first.") }
             return
         }
+        runTurn(state.inputText.trim().ifBlank { "Here's the conversation. What's going on and what should I send?" })
+    }
+
+    fun refineReply(option: ReplyOption, instruction: String) {
+        runTurn("Rework this one: \"${option.replyText.take(400)}\". $instruction")
+    }
+
+    override fun onChatInputChanged(value: String) {
+        _uiState.update { it.copy(chatInput = value, errorMessage = null) }
+    }
+
+    override fun sendChatMessage(text: String) {
+        val clean = text.trim()
+        val state = _uiState.value
+        if (clean.isBlank() && state.attachments.isEmpty()) return
+        runTurn(clean.ifBlank { "Here's what they sent. What do I say next?" })
+    }
+
+    override fun sendTheyReplied(text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        runTurn("They replied: \"$clean\". What should I send next?")
+    }
+
+    override fun rateOption(turnId: String, index: Int, value: Int) {
+        val state = _uiState.value
+        val key = "${turnId}_$index"
+        val current = state.feedback[key] ?: 0
+        val next = if (current == value) 0 else value
+        val option = state.chatTurns.firstOrNull { it.id == turnId }?.options?.getOrNull(index) ?: return
+        _uiState.update {
+            it.copy(
+                feedback = if (next == 0) it.feedback - key else it.feedback + (key to next),
+                infoMessage = when (next) {
+                    1 -> "Noted. More like this."
+                    -1 -> "Got it. I'll steer away from that style."
+                    else -> null
+                },
+            )
+        }
+        viewModelScope.launch {
+            when (next) {
+                1 -> appPreferences.addLearnedSample(option.replyText)
+                -1 -> appPreferences.addDislikedSample(option.replyText)
+            }
+            saveCurrentThread()
+        }
+    }
+
+    override fun onReplyCopied(option: ReplyOption) {
+        viewModelScope.launch { appPreferences.addLearnedSample(option.replyText) }
+    }
+
+    override fun selectPersona(personaId: String?) {
+        val state = _uiState.value
+        if (state.isGenerating) return
+        val newKey = personaId ?: ChatStore.SCRATCH_KEY
+        if (newKey == state.threadKey && personaId == state.selectedPersonaId) return
+        viewModelScope.launch {
+            saveCurrentThread()
+            restoreThread(newKey, personaId)
+        }
+    }
+
+    override fun savePersona(id: String?, name: String, notes: String) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val existing = id?.let { personaDao.getPersonaById(it) }
+            val entity = SavedPersonaEntity(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                name = cleanName,
+                mode = existing?.mode ?: _uiState.value.mode.id,
+                personaContext = notes.trim(),
+                defaultTone = existing?.defaultTone ?: _uiState.value.tone.tonePreset,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
+            )
+            personaDao.upsertPersona(entity)
+            if (existing == null) {
+                saveCurrentThread()
+                restoreThread(entity.id, entity.id)
+            }
+        }
+    }
+
+    override fun deletePersona(id: String) {
+        viewModelScope.launch {
+            personaDao.deletePersona(id)
+            chatStore.delete(id)
+            if (_uiState.value.selectedPersonaId == id) {
+                restoreThread(ChatStore.SCRATCH_KEY, personaId = null)
+            }
+        }
+    }
+
+    override fun saveProfile(profile: UserProfile) {
+        viewModelScope.launch {
+            appPreferences.saveProfile(profile)
+            _uiState.update { it.copy(infoMessage = "Profile saved. Drafts will sound more like you.") }
+        }
+    }
+
+    override fun startNewChat() {
+        val state = _uiState.value
+        if (state.isGenerating) return
+        viewModelScope.launch { chatStore.delete(state.threadKey) }
+        _uiState.update {
+            CoachUiState(
+                mode = it.mode,
+                tone = it.tone,
+                showContextField = it.showContextField,
+                webSearchEnabled = it.webSearchEnabled,
+                recentLinks = it.recentLinks,
+                profile = it.profile,
+                personas = it.personas,
+                selectedPersonaId = it.selectedPersonaId,
+                threadKey = it.threadKey,
+            )
+        }
+    }
+
+    private suspend fun restoreThread(key: String, personaId: String?) {
+        val thread = chatStore.load(key)
+        val persona = personaId?.let { id -> _uiState.value.personas.firstOrNull { it.id == id } ?: personaDao.getPersonaById(id) }
+        _uiState.update { state ->
+            val mode = thread?.modeId?.takeIf { it.isNotBlank() }?.let { ConversationMode.fromId(it) }
+                ?: persona?.mode?.let { ConversationMode.fromId(it) }
+                ?: state.mode
+            val lastCoach = thread?.turns?.lastOrNull { it.role == ChatTurn.Role.COACH }
+            state.copy(
+                mode = mode,
+                tone = if (mode != state.mode) state.tone.copy(tonePreset = mode.defaultTone) else state.tone,
+                threadKey = key,
+                selectedPersonaId = personaId,
+                chatTurns = thread?.turns.orEmpty(),
+                feedback = thread?.feedback.orEmpty(),
+                contextDigest = thread?.contextDigest.orEmpty(),
+                options = lastCoach?.options.orEmpty(),
+                followUpQuestions = emptyList(),
+                quickActions = emptyList(),
+                chatInput = "",
+                inputText = "",
+                attachments = emptyList(),
+                activeSessionId = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    private suspend fun saveCurrentThread() {
+        val state = _uiState.value
+        if (state.chatTurns.isEmpty()) return
+        chatStore.save(
+            ChatThread(
+                key = state.threadKey,
+                modeId = state.mode.id,
+                turns = state.chatTurns,
+                feedback = state.feedback,
+                contextDigest = state.contextDigest,
+            ),
+        )
+    }
+
+    /**
+     * One round of the coaching conversation: the user says something (and/or attaches
+     * screenshots), the coach reads the situation and answers with a personal message,
+     * a vibe read, and fresh suggested replies.
+     */
+    private fun runTurn(userText: String) {
+        val state = _uiState.value
+        if (state.isGenerating) return
 
         viewModelScope.launch {
             val settings = appPreferences.getSettings()
-            val route = ModelRouter.route(state.attachments, settings)
+            val pending = state.attachments
+            val history = state.chatTurns
+            val isFirstTurn = history.isEmpty()
+
+            val digestAttachment = state.contextDigest.takeIf { it.isNotBlank() }?.let {
+                AttachmentItem.TextInput(displayName = "Earlier screenshots and context in this thread", text = it)
+            }
+            val requestAttachments = listOfNotNull(digestAttachment) + pending
+
+            val route = ModelRouter.route(requestAttachments, settings)
             val apiKey = appPreferences.getEffectiveApiKey(route.model)
             if (apiKey.isBlank()) {
                 _uiState.update {
@@ -281,33 +519,67 @@ class CoachViewModel(
                 return@launch
             }
 
-            _uiState.update { it.copy(isGenerating = true, errorMessage = null, infoMessage = null) }
+            val userTurn = ChatTurn(
+                id = UUID.randomUUID().toString(),
+                role = ChatTurn.Role.USER,
+                text = userText,
+                imageUris = pending.filterIsInstance<AttachmentItem.ImageAttachment>().map { it.uri.toString() },
+                attachmentLabels = pending.filterNot { it is AttachmentItem.ImageAttachment }.map { labelFor(it) },
+            )
+
+            // Optimistic: show the user's message right away with a typing indicator.
+            _uiState.update {
+                it.copy(
+                    isGenerating = true,
+                    errorMessage = null,
+                    infoMessage = null,
+                    chatTurns = history + userTurn,
+                    chatInput = "",
+                    attachments = emptyList(),
+                    followUpQuestions = emptyList(),
+                    quickActions = emptyList(),
+                )
+            }
 
             try {
-                val redactedInput = maybeRedact(state.inputText, settings.redactPii)
+                val redactedUserText = maybeRedact(userText, settings.redactPii)
                 val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
-                val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
+                val redactedAttachments = redactAttachments(requestAttachments, settings.redactPii)
+                val anchorInput = if (isFirstTurn) {
+                    redactedUserText
+                } else {
+                    maybeRedact(history.firstOrNull { it.role == ChatTurn.Role.USER }?.text.orEmpty(), settings.redactPii)
+                }
 
-                val webResults = maybeSearchWeb(state, redactedInput, redactedContext, redactedAttachments)
+                val webResults = maybeSearchWeb(state, anchorInput, redactedContext, redactedAttachments)
 
-                val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
+                val persona = state.selectedPersona
+                val personal = PersonalContext(
+                    profile = state.profile,
+                    personaName = persona?.name.orEmpty(),
+                    personaContext = maybeRedact(persona?.personaContext.orEmpty(), settings.redactPii),
+                )
+                val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode, personal)
                 val userPrompt = PromptBuilder.buildUserPrompt(
                     mode = state.mode,
-                    userInput = redactedInput,
+                    userInput = anchorInput,
                     contextNote = redactedContext,
                     tone = state.tone,
                     attachments = redactedAttachments,
-                    refineInstruction = null,
-                    previousReply = null,
                     webSearchResults = webResults,
+                    chatHistory = if (isFirstTurn) emptyList() else history.map { turn ->
+                        turn.copy(text = maybeRedact(turn.text, settings.redactPii))
+                    },
+                    latestUserTurn = if (isFirstTurn) null else redactedUserText,
+                    previousOptions = state.options.map { it.replyText },
                 )
 
                 val startedMs = System.currentTimeMillis()
                 val maxTokens = when {
-                    !settings.fastMode -> 2200
-                    route.isMultimodal -> 1200
-                    state.tone.length >= 75 -> 1300
-                    else -> 1024
+                    !settings.fastMode -> 2400
+                    route.isMultimodal -> 1400
+                    state.tone.length >= 75 -> 1500
+                    else -> 1280
                 }
 
                 val result = generateWithOptionalFallback(
@@ -317,138 +589,112 @@ class CoachViewModel(
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
                     attachments = redactedAttachments,
-                    temperature = 0.7,
+                    temperature = 0.75,
                     maxTokens = maxTokens,
                 )
                 val elapsedSec = (System.currentTimeMillis() - startedMs) / 1000.0
+                val response = result.response
 
-                val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
-                persistSession(
-                    sessionId = sessionId,
-                    state = state,
-                    options = result.response.options,
-                    contextSummary = result.response.contextSummary,
+                val coachTurn = ChatTurn(
+                    id = UUID.randomUUID().toString(),
+                    role = ChatTurn.Role.COACH,
+                    text = response.coachMessage.ifBlank { response.contextSummary },
+                    options = response.options,
+                    vibe = response.vibe,
                 )
 
+                val newDigest = buildDigest(state.contextDigest, pending)
+                val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
+                val sessionInput = if (isFirstTurn) userText else state.inputText.ifBlank {
+                    history.firstOrNull { it.role == ChatTurn.Role.USER }?.text.orEmpty()
+                }
+                persistSession(
+                    sessionId = sessionId,
+                    state = state.copy(inputText = sessionInput, attachments = pending),
+                    options = response.options,
+                    contextSummary = response.contextSummary.ifBlank { state.contextSummary },
+                )
+
+                if (persona != null && response.newFacts.isNotEmpty()) {
+                    rememberFacts(persona, response.newFacts)
+                }
+
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        options = result.response.options,
-                        contextSummary = result.response.contextSummary,
+                        chatTurns = it.chatTurns + coachTurn,
+                        options = response.options,
+                        contextSummary = response.contextSummary.ifBlank { it.contextSummary },
+                        followUpQuestions = response.followUpQuestions,
+                        quickActions = response.quickActions,
+                        contextDigest = newDigest,
                         lastModelUsed = result.modelUsed,
                         activeSessionId = sessionId,
-                        infoMessage = String.format(
-                            "Drafted %d options using %s (%.1fs).",
-                            result.response.options.size,
-                            friendlyModelName(result.modelUsed),
-                            elapsedSec,
-                        ),
+                        inputText = if (isFirstTurn) "" else it.inputText,
+                        infoMessage = if (elapsedSec > 12) {
+                            String.format("Took %.0fs on %s.", elapsedSec, friendlyModelName(result.modelUsed))
+                        } else {
+                            null
+                        },
                     )
                 }
-            } catch (e: NvidiaApiException) {
-                _uiState.update {
-                    it.copy(
-                        isGenerating = false,
-                        errorMessage = e.message,
-                    )
-                }
+                saveCurrentThread()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                val message = when (e) {
+                    is NvidiaApiException -> e.message
+                    else -> e.message?.take(200) ?: "Something went wrong. Please try again."
+                }
+                // Roll back the optimistic turn so the user can retry without losing anything.
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        errorMessage = e.message?.take(200) ?: "Something went wrong. Please try again.",
+                        chatTurns = it.chatTurns.filterNot { turn -> turn.id == userTurn.id },
+                        chatInput = if (isFirstTurn) it.chatInput else userText,
+                        attachments = pending + it.attachments,
+                        errorMessage = message,
                     )
                 }
             }
         }
     }
 
-    fun refineReply(option: ReplyOption, instruction: String) {
-        val state = _uiState.value
-        if (state.isGenerating) return
-
-        viewModelScope.launch {
-            val settings = appPreferences.getSettings()
-            val route = ModelRouter.route(state.attachments, settings)
-            val apiKey = appPreferences.getEffectiveApiKey(route.model)
-            if (apiKey.isBlank()) {
-                _uiState.update {
-                    it.copy(errorMessage = "Add an NVIDIA API key for ${friendlyModelName(route.model)} (or a default key) in Settings.")
-                }
-                return@launch
+    private suspend fun rememberFacts(persona: SavedPersonaEntity, facts: List<String>) {
+        val existing = persona.personaContext
+        val fresh = facts.filterNot { fact -> existing.contains(fact, ignoreCase = true) }
+        if (fresh.isEmpty()) return
+        val updatedNotes = buildString {
+            append(existing.trim())
+            fresh.forEach { fact ->
+                if (isNotEmpty()) append('\n')
+                append("- ").append(fact)
             }
-
-            _uiState.update { it.copy(isGenerating = true, errorMessage = null, infoMessage = null) }
-
-            try {
-                val redactedInput = maybeRedact(state.inputText, settings.redactPii)
-                val redactedContext = maybeRedact(state.contextNote, settings.redactPii)
-                val redactedAttachments = redactAttachments(state.attachments, settings.redactPii)
-
-                val webResults = maybeSearchWeb(state, redactedInput, redactedContext, redactedAttachments)
-
-                val systemPrompt = PromptBuilder.buildSystemPrompt(state.mode)
-                val userPrompt = PromptBuilder.buildUserPrompt(
-                    mode = state.mode,
-                    userInput = redactedInput,
-                    contextNote = redactedContext,
-                    tone = state.tone,
-                    attachments = redactedAttachments,
-                    refineInstruction = instruction,
-                    previousReply = option.replyText,
-                    webSearchResults = webResults,
-                )
-
-                val startedMs = System.currentTimeMillis()
-                val maxTokens = if (settings.fastMode) 960 else 1800
-
-                val result = generateWithOptionalFallback(
-                    settings = settings,
-                    route = route,
-                    primaryApiKey = apiKey,
-                    systemPrompt = systemPrompt,
-                    userPrompt = userPrompt,
-                    attachments = redactedAttachments,
-                    temperature = 0.65,
-                    maxTokens = maxTokens,
-                )
-                val elapsedSec = (System.currentTimeMillis() - startedMs) / 1000.0
-
-                val sessionId = state.activeSessionId ?: UUID.randomUUID().toString()
-                persistSession(
-                    sessionId = sessionId,
-                    state = state,
-                    options = result.response.options,
-                    contextSummary = result.response.contextSummary.ifBlank { state.contextSummary },
-                )
-
-                _uiState.update {
-                    it.copy(
-                        isGenerating = false,
-                        options = result.response.options,
-                        contextSummary = result.response.contextSummary.ifBlank { it.contextSummary },
-                        lastModelUsed = result.modelUsed,
-                        activeSessionId = sessionId,
-                        infoMessage = String.format(
-                            "Refined draft (%s) in %.1fs.",
-                            instruction.substringBefore('.'),
-                            elapsedSec,
-                        ),
-                    )
-                }
-            } catch (e: NvidiaApiException) {
-                _uiState.update { it.copy(isGenerating = false, errorMessage = e.message) }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _uiState.update {
-                    it.copy(
-                        isGenerating = false,
-                        errorMessage = e.message?.take(200) ?: "Couldn't refine the reply.",
-                    )
-                }
-            }
+        }.takeLast(2000)
+        personaDao.upsertPersona(persona.copy(personaContext = updatedNotes, updatedAt = System.currentTimeMillis()))
+        _uiState.update {
+            it.copy(infoMessage = "Remembered about ${persona.name}: ${fresh.first()}")
         }
+    }
+
+    private fun buildDigest(previous: String, sent: List<AttachmentItem>): String {
+        val added = sent.mapNotNull { item ->
+            val text = when (item) {
+                is AttachmentItem.ImageAttachment -> item.ocrText
+                is AttachmentItem.PdfAttachment -> item.extractedText.take(3000)
+                is AttachmentItem.TextInput -> item.text
+                is AttachmentItem.WebLinkAttachment -> item.extractedText.take(2000)
+            }.trim()
+            text.takeIf { it.isNotBlank() }?.let { "[${item.displayName}]\n$it" }
+        }
+        if (added.isEmpty()) return previous
+        return (listOf(previous).filter { it.isNotBlank() } + added).joinToString("\n\n").takeLast(8000)
+    }
+
+    private fun labelFor(item: AttachmentItem): String = when (item) {
+        is AttachmentItem.ImageAttachment -> "Image: ${item.displayName}"
+        is AttachmentItem.PdfAttachment -> "PDF: ${item.displayName}"
+        is AttachmentItem.TextInput -> "Text note"
+        is AttachmentItem.WebLinkAttachment -> "Link: ${item.host}"
     }
 
     fun loadSession(sessionId: String) {
@@ -465,8 +711,38 @@ class CoachViewModel(
                         riskFlags = decodeRiskFlags(entity.riskFlagsJson),
                     )
                 }
+                saveCurrentThread()
+                val loadedTurns = buildList {
+                    if (session.userInput.isNotBlank() || session.attachmentSummary.isNotBlank()) {
+                        add(
+                            ChatTurn(
+                                id = "${session.id}_u",
+                                role = ChatTurn.Role.USER,
+                                text = session.userInput.ifBlank { "(Shared ${session.attachmentSummary})" },
+                                createdAt = session.createdAt,
+                            ),
+                        )
+                    }
+                    add(
+                        ChatTurn(
+                            id = "${session.id}_c",
+                            role = ChatTurn.Role.COACH,
+                            text = session.contextSummary.ifBlank { "Here's where we left off." },
+                            createdAt = session.updatedAt,
+                            options = options,
+                        ),
+                    )
+                }
                 _uiState.update {
                     it.copy(
+                        threadKey = "session_${session.id}",
+                        selectedPersonaId = null,
+                        chatTurns = loadedTurns,
+                        feedback = emptyMap(),
+                        contextDigest = "",
+                        followUpQuestions = emptyList(),
+                        quickActions = emptyList(),
+                        chatInput = "",
                         mode = mode,
                         tone = it.tone.copy(tonePreset = session.selectedTone.ifBlank { mode.defaultTone }),
                         inputText = session.userInput,
@@ -664,6 +940,8 @@ class CoachViewModelFactory(
     private val webContextFetcher: WebContextFetcher,
     private val nvidiaApiClient: NvidiaApiClient,
     private val conversationDao: ConversationDao,
+    private val personaDao: PersonaDao,
+    private val chatStore: ChatStore,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -674,6 +952,8 @@ class CoachViewModelFactory(
                 webContextFetcher = webContextFetcher,
                 nvidiaApiClient = nvidiaApiClient,
                 conversationDao = conversationDao,
+                personaDao = personaDao,
+                chatStore = chatStore,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

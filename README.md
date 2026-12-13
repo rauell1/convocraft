@@ -18,6 +18,11 @@ Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA 
 
 ## Features
 
+- **Personal coaching chat**: after the first read, ConvoCraft becomes a back-and-forth chat with your coach. Paste their next text, ask "what does this mean?", answer the coach's questions, or tap a suggested next move ("Make it funnier", "Suggest a date").
+- **Vibe meter**: every turn shows a live read of the other person (for example "🙂 Warming up 52% ↓") with a trend arrow versus the previous turn.
+- **Sounds like you**: an "About you" profile (name, how you text, things to avoid, real messages you have sent) shapes every draft. Replies you copy or 👍 teach the coach your voice; 👎 steers it away.
+- **People with memory**: save who you are talking to. Each person gets their own persisted thread, and the coach automatically remembers new facts it learns about them.
+- **Voice input**: dictate what is going on instead of typing.
 - **4 conversation modes** with mode-specific coaching and tone presets.
 - **Multimodal input**: paste text, attach screenshots/photos, or share PDFs/reports.
 - **Smart model routing**:

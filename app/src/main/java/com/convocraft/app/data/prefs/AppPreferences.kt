@@ -14,6 +14,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.convocraft.app.BuildConfig
 import com.convocraft.app.data.model.ConversationMode
+import com.convocraft.app.data.model.UserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -48,6 +49,7 @@ class AppPreferences private constructor(private val context: Context) {
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val RECENT_LINKS = stringPreferencesKey("recent_links")
+        val USER_PROFILE_JSON = stringPreferencesKey("user_profile_json")
     }
 
     companion object {
@@ -257,6 +259,65 @@ class AppPreferences private constructor(private val context: Context) {
                 .orEmpty()
             val updated = (listOf(clean) + current).take(5)
             prefs[Keys.RECENT_LINKS] = updated.joinToString("\n")
+        }
+    }
+
+    // ---- Personalization profile ----
+
+    private val profileJson = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    private fun decodeProfile(raw: String?): UserProfile {
+        if (raw.isNullOrBlank()) return UserProfile()
+        return try {
+            profileJson.decodeFromString(UserProfile.serializer(), raw)
+        } catch (_: Exception) {
+            UserProfile()
+        }
+    }
+
+    val profileFlow: Flow<UserProfile> = appContext.dataStore.data.map { prefs ->
+        decodeProfile(prefs[Keys.USER_PROFILE_JSON])
+    }
+
+    suspend fun getProfile(): UserProfile = profileFlow.first()
+
+    suspend fun saveProfile(profile: UserProfile) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.USER_PROFILE_JSON] = profileJson.encodeToString(UserProfile.serializer(), profile)
+        }
+    }
+
+    /**
+     * Remembers a reply the user actually picked (copied or shared) so future drafts
+     * can mirror their real voice. Keeps the most recent few, newest first.
+     */
+    suspend fun addLearnedSample(text: String) {
+        val clean = text.trim().take(UserProfile.MAX_SAMPLE_CHARS)
+        if (clean.isBlank()) return
+        appContext.dataStore.edit { prefs ->
+            val current = decodeProfile(prefs[Keys.USER_PROFILE_JSON])
+            if (!current.learnFromPicks) return@edit
+            val updated = current.copy(
+                learnedSamples = (listOf(clean) + current.learnedSamples.filterNot { it == clean })
+                    .take(UserProfile.MAX_LEARNED_SAMPLES),
+            )
+            prefs[Keys.USER_PROFILE_JSON] = profileJson.encodeToString(UserProfile.serializer(), updated)
+        }
+    }
+
+    suspend fun addDislikedSample(text: String) {
+        val clean = text.trim().take(UserProfile.MAX_SAMPLE_CHARS)
+        if (clean.isBlank()) return
+        appContext.dataStore.edit { prefs ->
+            val current = decodeProfile(prefs[Keys.USER_PROFILE_JSON])
+            val updated = current.copy(
+                dislikedSamples = (listOf(clean) + current.dislikedSamples.filterNot { it == clean }).take(5),
+                learnedSamples = current.learnedSamples.filterNot { it == clean },
+            )
+            prefs[Keys.USER_PROFILE_JSON] = profileJson.encodeToString(UserProfile.serializer(), updated)
         }
     }
 
