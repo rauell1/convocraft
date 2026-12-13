@@ -12,7 +12,7 @@ ConvoCraft accepts **pasted/typed messages, chat screenshots, photos, PDFs, and 
 Built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, and **NVIDIA NIM**.
 
 - **Website**: [rauell1.github.io/convocraft](https://rauell1.github.io/convocraft/)
-- **Latest Download (v1.1.0)**: [arm64-v8a APK](https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-arm64-v8a.apk) (most phones) | [Release notes and all files](https://github.com/rauell1/convocraft/releases/tag/v1.1.0) | [All releases](https://github.com/rauell1/convocraft/releases)
+- **Latest Download (v1.1.1)**: [arm64-v8a APK](https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-arm64-v8a.apk) (most phones) | [Release notes and all files](https://github.com/rauell1/convocraft/releases/tag/v1.1.1) | [All releases](https://github.com/rauell1/convocraft/releases)
 
 ---
 
@@ -132,11 +132,11 @@ convocraft/
 
 ### 1. Download and install
 
-1. Download the latest APK (v1.1.0) from [rauell1.github.io/convocraft](https://rauell1.github.io/convocraft/) or directly:
-   - [`ConvoCraft-v1.1.0-arm64-v8a.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-arm64-v8a.apk) (recommended for most modern Android phones)
-   - [`ConvoCraft-v1.1.0-armeabi-v7a.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-armeabi-v7a.apk) (for older 32-bit ARM devices)
-   - [`ConvoCraft-v1.1.0-universal.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.0/ConvoCraft-v1.1.0-universal.apk) (works on all supported ABIs)
-   - [`SHA256SUMS.txt`](https://github.com/rauell1/convocraft/releases/download/v1.1.0/SHA256SUMS.txt) (checksums to verify your download)
+1. Download the latest APK (v1.1.1) from [rauell1.github.io/convocraft](https://rauell1.github.io/convocraft/) or directly:
+   - [`ConvoCraft-v1.1.1-arm64-v8a.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-arm64-v8a.apk) (recommended for most modern Android phones)
+   - [`ConvoCraft-v1.1.1-armeabi-v7a.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-armeabi-v7a.apk) (for older 32-bit ARM devices)
+   - [`ConvoCraft-v1.1.1-universal.apk`](https://github.com/rauell1/convocraft/releases/download/v1.1.1/ConvoCraft-v1.1.1-universal.apk) (works on all supported ABIs)
+   - [`SHA256SUMS.txt`](https://github.com/rauell1/convocraft/releases/download/v1.1.1/SHA256SUMS.txt) (checksums to verify your download)
 2. Install the APK on Android 8.0 (API 26) or newer.
 
 ### 2. Get an NVIDIA API key
