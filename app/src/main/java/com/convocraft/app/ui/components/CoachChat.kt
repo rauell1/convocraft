@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.convocraft.app.data.db.SavedPersonaEntity
@@ -647,10 +648,16 @@ fun ChatComposer(
                         )
                     }
                 }
-                Box {
+                Box(modifier = Modifier.weight(1f, fill = false)) {
                     AssistChip(
                         onClick = { showToneMenu = true },
-                        label = { Text(selectedTone, maxLines = 1) },
+                        label = {
+                            Text(
+                                text = selectedTone,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         trailingIcon = { Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     )
                     DropdownMenu(expanded = showToneMenu, onDismissRequest = { showToneMenu = false }) {

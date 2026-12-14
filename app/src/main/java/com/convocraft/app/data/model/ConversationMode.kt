@@ -74,9 +74,9 @@ enum class ConversationMode(
         shortLabel = "Dating",
         description = "Playful, respectful, and genuinely you.",
         icon = Icons.Outlined.FavoriteBorder,
-        defaultTone = "Spontaneous & adaptive",
+        defaultTone = "Spontaneous",
         tonePresets = listOf(
-            "Spontaneous & adaptive",
+            "Spontaneous",
             "Playful & warm",
             "Witty & light",
             "Confident & direct",

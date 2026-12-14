@@ -4,6 +4,9 @@ import com.convocraft.app.data.model.AttachmentItem
 import com.convocraft.app.data.model.ChatTurn
 import com.convocraft.app.data.model.ConversationMode
 import com.convocraft.app.data.model.UserProfile
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class ToneControls(
     val tonePreset: String,
@@ -117,6 +120,9 @@ object PromptBuilder {
                   * If they are thoughtful or open, respond with genuine warmth and curiosity.
                   * If they are busy, dry, or cautious, stay relaxed, kind, and low-pressure without ever being cold or pushy.
                 - Keep replies natural and effortless: usually one short, human line unless they sent something longer. No corporate filler, no cheesy rehearsed lines, no forced over-explaining.
+                - Don't obsess over a settled topic or repeat an already-locked-in plan (like a future date) in every message. Let anticipation breathe and spark fresh, spontaneous conversation about right now.
+                - Don't awkwardly start every text with the other person's name or surname.
+                - Make the 3 options genuinely different angles (not 3 rewordings of the same idea). At least 2 options should bring fresh, in-the-moment energy rather than rehashing earlier thread topics.
                 - Spot genuine hooks from what they just said so the reply feels spontaneous and in the moment.
                 - If the user asks for something disrespectful or non-consensual, refuse that angle and offer a respectful alternative.
             """.trimIndent()
@@ -132,6 +138,7 @@ object PromptBuilder {
             - Use the user's provided message/context and any attached screenshot/photo/PDF/report content.
             - If an attachment contains visible text, treat it as the conversation or document to analyze. Lines tagged [ME] are messages the user ALREADY sent; lines tagged [THEM] are from the other person.
             - NEVER repeat or re-send a message the user already sent ([ME]) or recycle an old draft from an earlier turn. Always respond to the OTHER person's LATEST message.
+            - Treat saved notes, chat summaries, and earlier screenshots as BACKGROUND awareness, not a checklist to force into every reply. Move the conversation forward naturally instead of fixating on one settled detail.
             - If the user pasted a message they received, draft replies TO that message (not a rewrite of it).
             - If the user asks to draft a new message/email, draft it.
             - Be specific and practical. No generic platitudes.
@@ -145,9 +152,9 @@ object PromptBuilder {
             Return ONLY valid compact JSON (no markdown fences, no commentary, no extra text) matching this exact schema:
             {
               "contextSummary": "One concise sentence (max 15 words).",
-              "coachMessage": "1-2 punchy sentences spoken directly to the user like a sharp friend. Use their first name when known, read the signal, and say which option to send.",
+              "coachMessage": "2-3 conversational sentences spoken directly to the user like a sharp, perceptive friend coaching them in real time. Use their first name when known. Give a real strategic take (what's actually happening, what to avoid such as over-mentioning an already-set plan, and which angle fits best right now), and keep the coaching dialogue interactive.",
               "vibe": { "label": "2-4 word read", "score": 0 },
-              "followUpQuestions": ["0-2 short questions if needed, else []"],
+              "followUpQuestions": ["1-2 genuinely helpful, short coaching questions to keep the conversation interactive and tailor the next move, or [] if none needed"],
               "quickActions": ["2-3 short next moves, max 4 words each"],
               "newFacts": ["Durable facts about the OTHER person, else []"],
               "chatSummary": "2-3 sentence running summary of the whole chat so far (who they are, what happened, where it stands). Update it every turn.",
@@ -214,14 +221,23 @@ object PromptBuilder {
             ).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
-        val toneStyleHint = if (tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true)) {
-            "\nSTYLE GUIDANCE (SPONTANEOUS & ADAPTIVE): Mirror the other person's mood and energy naturally. Be spontaneous, warm, and genuinely human in the moment, never cold, aloof, or rude.\n"
+        val toneStyleHint = if (tone.tonePreset.equals("Spontaneous", ignoreCase = true) ||
+            tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true)
+        ) {
+            "\nSTYLE GUIDANCE (SPONTANEOUS): Mirror the other person's mood and energy naturally. Be spontaneous, warm, and genuinely human in the moment, never cold, aloof, or repetitive.\n"
         } else {
             ""
         }
 
+        val todayLabel = try {
+            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
+        } catch (_: Throwable) {
+            ""
+        }
+        val todayLine = if (todayLabel.isNotBlank()) "TODAY: $todayLabel\n" else ""
+
         return """
-            MODE: ${mode.label}
+            ${todayLine}MODE: ${mode.label}
             DESIRED TONE: ${tone.tonePreset}
             TONE CONTROLS: Warmth ${tone.warmth}/100 (${tone.warmthLabel()}), Directness ${tone.directness}/100 (${tone.directnessLabel()}), Length ${tone.length}/100 (${tone.lengthLabel()}), Playfulness ${tone.playfulness}/100 (${tone.playfulnessLabel()})
             $toneStyleHint
