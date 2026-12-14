@@ -481,8 +481,10 @@ fun SuggestedReplyCard(
 }
 
 private val REFINE_ACTIONS = listOf(
+    "Try another angle" to "Give me 3 completely different, fresh angles instead of this one.",
     "Shorter" to "Make it shorter and punchier.",
     "Match their vibe" to "Adapt this reply spontaneously to match the other person's exact mood and energy. Keep it natural, warm, and genuinely human, never cold or rude.",
+    "Nairobi banter" to "Rewrite with natural Nairobi conversational humor and light, effortless Swahili/Sheng code-switching (like Sawa, Ati, Eeh, Kumbe, Si) only where it flows naturally.",
     "Funnier" to "Make it funnier and more playful.",
     "Bolder" to "Make it bolder and more confident.",
     "Softer" to "Make it softer and warmer.",

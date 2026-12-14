@@ -124,6 +124,13 @@ object PromptBuilder {
                 - Never repeat the contact's label/surname at the start of every option. If the chat reveals their real first name, use it sparingly or skip the name altogether like real texting.
                 - Make the 3 options genuinely different in BOTH angle AND phrasing: each option MUST start with a different opening phrase, use a different sentence structure, and vary emojis/punctuation (never start all 3 options with the same words or end all 3 with the same emoji).
                 - Spot genuine hooks from what they just said so the reply feels spontaneous and in the moment.
+                - Use natural, high-craft banter mechanics when the mood is playful:
+                  * Pattern-interrupt openers instead of plain "Hey" (e.g., "Quick question before I embarrass myself", "Normal hi would have gotten me ignored").
+                  * Commit-to-the-bit callbacks that carry a funny metaphor lightly across turns (e.g., "From strangers to you bullying me. In this economy that is basically a talking stage", "After everything we have been through, we have seen things").
+                  * Playful, good-natured reframes when teased or tested (e.g., "'Probably' means you went back to check", "Fair. Saturday dinner? No interrogation, I promise") without ever sounding rude or defensive.
+                  * Smooth transitions to WhatsApp or a date tied to the ongoing joke (e.g., "Maybe I can start over on WhatsApp?") instead of abrupt asks.
+                  * Natural Kenyan/Nairobi English + light Swahili/Sheng code-switching (e.g., Sawa, Ati, Eeh, Kumbe, Si, Hata, Sasa) ONLY when the other person uses Swahili/Sheng in the thread or when the user chooses Nairobi banter; never force textbook Swahili.
+                - Keep bursts crisp (4-14 words when the chat is fast-paced), often omitting stiff trailing periods if it matches the user's style.
                 - If the user asks for something disrespectful or non-consensual, refuse that angle and offer a respectful alternative.
             """.trimIndent()
         }
@@ -223,12 +230,13 @@ object PromptBuilder {
             ).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
-        val toneStyleHint = if (tone.tonePreset.equals("Spontaneous", ignoreCase = true) ||
-            tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true)
-        ) {
-            "\nSTYLE GUIDANCE (SPONTANEOUS): Mirror the other person's mood and energy naturally. Be spontaneous, warm, and genuinely human in the moment, never cold, aloof, or repetitive.\n"
-        } else {
-            ""
+        val toneStyleHint = when {
+            tone.tonePreset.equals("Spontaneous", ignoreCase = true) ||
+                tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true) ->
+                "\nSTYLE GUIDANCE (SPONTANEOUS): Mirror the other person's mood and energy naturally. Be spontaneous, warm, and genuinely human in the moment, never cold, aloof, or repetitive.\n"
+            tone.tonePreset.equals("Nairobi banter", ignoreCase = true) ->
+                "\nSTYLE GUIDANCE (NAIROBI BANTER): Use sharp, playful Nairobi conversational rhythm: short 4-14 word lines, witty callbacks, playful teasing, and natural light Swahili/Sheng code-switching (e.g. Sawa, Ati, Eeh, Kumbe, Si, Sasa, in this economy) where it flows effortlessly. Keep it warm and charming, never forced or rude.\n"
+            else -> ""
         }
 
         val nowLine = try {

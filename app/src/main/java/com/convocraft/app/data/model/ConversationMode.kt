@@ -77,6 +77,7 @@ enum class ConversationMode(
         defaultTone = "Spontaneous",
         tonePresets = listOf(
             "Spontaneous",
+            "Nairobi banter",
             "Playful & warm",
             "Witty & light",
             "Confident & direct",
