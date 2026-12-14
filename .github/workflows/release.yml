@@ -160,6 +160,39 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Build release notes
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_FILE="${RUNNER_TEMP}/release-body.md"
+          VERSION="${{ steps.version.outputs.version_name }}"
+          if [[ -f notes.md ]]; then
+            cat notes.md > "${NOTES_FILE}"
+            printf '\n\n' >> "${NOTES_FILE}"
+          else
+            {
+              echo "## ConvoCraft v${VERSION}"
+              echo ""
+              echo "AI-powered conversation coach for professional, business, email, and dating contexts."
+              echo ""
+            } > "${NOTES_FILE}"
+          fi
+          {
+            echo "### Downloads"
+            echo "- **ConvoCraft-v${VERSION}-arm64-v8a.apk**: recommended for most modern Android phones."
+            echo "- **ConvoCraft-v${VERSION}-armeabi-v7a.apk**: for older 32-bit ARM Android devices."
+            echo "- **ConvoCraft-v${VERSION}-universal.apk**: works on all supported ABIs (larger download)."
+            echo "- **SHA256SUMS.txt**: verify your download integrity."
+            echo ""
+            echo "### Notes"
+            echo "- Requires Android 8.0 (API 26) or later."
+            echo "- Bring your own NVIDIA NIM API key (free tier available at https://build.nvidia.com)."
+            echo "- Future updates can be checked and downloaded directly inside Settings > App updates."
+            echo "- Signing mode: \`${{ steps.signing.outputs.signed_with }}\`."
+          } >> "${NOTES_FILE}"
+          echo "path=${NOTES_FILE}" >> "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -171,21 +204,6 @@ jobs:
           make_latest: ${{ contains(steps.version.outputs.version_name, '-') && 'false' || 'true' }}
           files: |
             release-artifacts/*
-          body: |
-            ## ConvoCraft v${{ steps.version.outputs.version_name }}
-
-            AI-powered conversation coach for professional, business, email, and dating contexts.
-
-            ### Downloads
-            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-arm64-v8a.apk**: recommended for most modern Android phones.
-            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-armeabi-v7a.apk**: for older 32-bit ARM Android devices.
-            - **ConvoCraft-v${{ steps.version.outputs.version_name }}-universal.apk**: works on all supported ABIs (larger download).
-            - **SHA256SUMS.txt**: verify your download integrity.
-
-            ### Notes
-            - Requires Android 8.0 (API 26) or later.
-            - Bring your own NVIDIA NIM API key (free tier available at https://build.nvidia.com).
-            - Future updates can be checked and downloaded directly inside Settings > App updates.
-            - Signing mode: `${{ steps.signing.outputs.signed_with }}`.
+          body_path: ${{ steps.notes.outputs.path }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

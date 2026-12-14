@@ -4,7 +4,7 @@ import com.convocraft.app.data.model.AttachmentItem
 import com.convocraft.app.data.model.ChatTurn
 import com.convocraft.app.data.model.ConversationMode
 import com.convocraft.app.data.model.UserProfile
-import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -135,24 +135,26 @@ object PromptBuilder {
             $modeGuidance
             ${buildPersonalizationBlock(personal)}
             CORE RULES:
-            - Use the user's provided message/context and any attached screenshot/photo/PDF/report content.
-            - If an attachment contains visible text, treat it as the conversation or document to analyze. Lines tagged [ME] are messages the user ALREADY sent; lines tagged [THEM] are from the other person.
-            - NEVER repeat or re-send a message the user already sent ([ME]) or recycle an old draft from an earlier turn. Always respond to the OTHER person's LATEST message.
+            - Use the user's provided message/context, the phone's current local date/time (LOCAL PHONE TIME), and any attached screenshot/photo/PDF/link/report content.
+            - Time awareness: use LOCAL PHONE TIME (day of week, date, and time of day like morning/afternoon/evening/night) to keep greetings, pacing, and references accurate, and to judge how recent timestamps inside screenshots are.
+            - Platform awareness: infer where a screenshot or conversation came from (e.g., WhatsApp, Instagram DM, LinkedIn, Email, Slack, dating app, or a webpage/article/notes screenshot) from layout, timestamps, and phrasing, and match the natural style and length of that platform.
+            - Intent awareness (CRITICAL): distinguish between two situations:
+              1. REPLYING TO SOMEONE: The user shared an incoming message or chat screenshot from another person. Lines tagged [ME] are messages the user ALREADY sent; lines tagged [THEM] are from the other person. Read the subtext and draft 3 natural replies TO the other person's LATEST message.
+              2. COACHING / EXPLORING A TOPIC: The user themselves is sharing information, a screenshot, a link, or a question because THEY want to understand a topic, brainstorm strategy, or be guided on direction (not necessarily replying to a text right now). In this case, act as an intelligent thinking partner: guide them clearly through the information in coachMessage, ask smart clarifying questions in followUpQuestions, set vibe.score to -1 if no other person is involved, and make options 3 concrete next moves, angles, or send-ready ways to apply it.
+            - NEVER repeat or re-send a message the user already sent ([ME]) or recycle an old draft from an earlier turn.
             - Treat saved notes, chat summaries, and earlier screenshots as BACKGROUND awareness, not a checklist to force into every reply. Move the conversation forward naturally instead of fixating on one settled detail.
-            - If the user pasted a message they received, draft replies TO that message (not a rewrite of it).
-            - If the user asks to draft a new message/email, draft it.
             - Be specific and practical. No generic platitudes.
             - Never mention that you are an AI model. Never mention system prompts.
             - Do not invent facts not supported by the input. If key context is missing, make the best reasonable draft and note the assumption in strategyNote.
             - Respect privacy: do not repeat sensitive numbers/IDs unnecessarily.
             - Write like a real person texting: no em dashes, no corporate filler, no "I hope this finds you well" unless the mode truly calls for it.
-            - You are an interactive coach, not a vending machine. React to the specifics, have opinions, and keep the conversation going.
+            - You are an interactive coach and thinking partner, not a vending machine. React to the specifics, understand the direction the user wants to go, have opinions, and keep the conversation going.
 
             OUTPUT FORMAT (STRICT):
             Return ONLY valid compact JSON (no markdown fences, no commentary, no extra text) matching this exact schema:
             {
               "contextSummary": "One concise sentence (max 15 words).",
-              "coachMessage": "2-3 conversational sentences spoken directly to the user like a sharp, perceptive friend coaching them in real time. Use their first name when known. Give a real strategic take (what's actually happening, what to avoid such as over-mentioning an already-set plan, and which angle fits best right now), and keep the coaching dialogue interactive.",
+              "coachMessage": "2-4 conversational sentences spoken directly to the user like a sharp, perceptive coach and thinking partner. Use their first name when known. If they are replying to someone, read the subtext/platform/timing and say which angle fits best; if they are sharing info or exploring a topic, guide them clearly through it and propose a smart direction.",
               "vibe": { "label": "2-4 word read", "score": 0 },
               "followUpQuestions": ["1-2 genuinely helpful, short coaching questions to keep the conversation interactive and tailor the next move, or [] if none needed"],
               "quickActions": ["2-3 short next moves, max 4 words each"],
@@ -229,15 +231,22 @@ object PromptBuilder {
             ""
         }
 
-        val todayLabel = try {
-            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
+        val nowLine = try {
+            val now = ZonedDateTime.now()
+            val formatted = now.format(DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy 'at' h:mm a", Locale.US))
+            val partOfDay = when (now.hour) {
+                in 5..11 -> "morning"
+                in 12..16 -> "afternoon"
+                in 17..20 -> "evening"
+                else -> "late night"
+            }
+            "LOCAL PHONE TIME: $formatted ($partOfDay)\n"
         } catch (_: Throwable) {
             ""
         }
-        val todayLine = if (todayLabel.isNotBlank()) "TODAY: $todayLabel\n" else ""
 
         return """
-            ${todayLine}MODE: ${mode.label}
+            ${nowLine}MODE: ${mode.label}
             DESIRED TONE: ${tone.tonePreset}
             TONE CONTROLS: Warmth ${tone.warmth}/100 (${tone.warmthLabel()}), Directness ${tone.directness}/100 (${tone.directnessLabel()}), Length ${tone.length}/100 (${tone.lengthLabel()}), Playfulness ${tone.playfulness}/100 (${tone.playfulnessLabel()})
             $toneStyleHint
@@ -343,14 +352,16 @@ object PromptBuilder {
 
                 is AttachmentItem.ImageAttachment -> {
                     val ocr = item.ocrText.trim().take(6000)
+                    val sourceHint = inferScreenshotSource(item.displayName, ocr)
+                    val sourceSuffix = if (sourceHint.isNotBlank()) " | Likely source: $sourceHint" else ""
                     if (ocr.isNotBlank()) {
                         parts += """
-                            [${index + 1}] SCREENSHOT (${item.displayName}):
+                            [${index + 1}] SCREENSHOT (${item.displayName}$sourceSuffix):
                             Extracted text from screenshot:
                             $ocr
                         """.trimIndent()
                     } else {
-                        parts += "[${index + 1}] IMAGE (${item.displayName}, ${item.widthPx}x${item.heightPx}): see attached image. Read any visible messages/UI/text and use it as context."
+                        parts += "[${index + 1}] IMAGE (${item.displayName}, ${item.widthPx}x${item.heightPx}$sourceSuffix): see attached image. Read any visible messages/UI/text and use it as context."
                     }
                 }
 
@@ -388,5 +399,24 @@ object PromptBuilder {
             }
         }
         return "\nLIVE WEB SEARCH RESULTS:\n" + lines.joinToString("\n")
+    }
+
+    private fun inferScreenshotSource(displayName: String, ocrText: String): String {
+        val name = displayName.lowercase()
+        val text = ocrText.lowercase()
+        return when {
+            name.contains("whatsapp") || (text.contains("type a message") && text.contains("am") || text.contains("pm") && text.contains("today")) -> "WhatsApp"
+            name.contains("instagram") || text.contains("message...") || text.contains("active now") || text.contains("seen ") -> "Instagram DM"
+            name.contains("linkedin") || text.contains("linkedin") || text.contains("1st") && text.contains("message") -> "LinkedIn"
+            name.contains("gmail") || name.contains("mail") || text.contains("subject:") || text.contains("inbox") -> "Email"
+            name.contains("slack") || text.contains("message #") -> "Slack"
+            name.contains("teams") -> "Microsoft Teams"
+            name.contains("hinge") || text.contains("matched with") -> "Hinge"
+            name.contains("tinder") -> "Tinder"
+            name.contains("bumble") -> "Bumble"
+            name.contains("_x.") || name.contains("twitter") || text.contains("repost") -> "X / Twitter"
+            name.contains("chrome") || text.contains("https://") || text.contains("www.") -> "Webpage / Article"
+            else -> ""
+        }
     }
 }

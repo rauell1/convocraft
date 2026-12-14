@@ -1,19 +1,10 @@
-﻿## What's new in v1.1.7
+﻿## What's new in v1.1.9
 
-**Encrypted chat archive**
-- All chats and History are now stored in one encrypted database on your phone. The key never leaves the device.
-- Full chat history with no message limit. Starting a new chat keeps the old one, and you can reopen it from History.
-- History search now looks inside chat messages too.
-- The coach keeps a running summary of each chat, so it remembers long conversations better.
-- Your existing chats move over and are encrypted automatically on first launch.
+**Time-aware, platform-aware, and intent-aware coaching**
+- **Live phone clock awareness**: ConvoCraft now reads your phone's local date, day of week, and time of day (morning, afternoon, evening, late night) so greetings, pacing, and screenshot timestamp interpretation always match your real clock.
+- **Screenshot source detection**: Automatically infers where screenshots come from (WhatsApp, Instagram DM, LinkedIn, Email, Slack, dating apps, or web articles) from filenames, layout, and text clues, and adapts tone and length to that platform.
+- **Intelligent coaching vs. reply mode**: Understands when you are sharing information, notes, or a screenshot to explore a topic and get guided direction (acting as a thinking partner) versus when you are replying to an incoming message from another person.
+- **Spontaneous, non-repetitive coaching**: Stops fixating on already-settled plans, keeps at least two options fresh and in the moment, avoids repeating surnames, and gives richer 2-4 sentence interactive coach guidance.
+- **Composer polish**: Shortened the default Dating tone label to "Spontaneous" and prevented the Send button from being squished on narrower screens.
 
-**New Models tab**
-- See which AI models answer your requests, how fast they are, how often they fail, and which ones you like most.
-- Bar charts, a daily usage chart, "Best so far" highlights and a full table, for the last 7 days, 30 days or all time.
-
-**Chat backup**
-- Settings, Chat backup: export all chats to a password protected file, and import it on any phone.
-- The encrypted database is not included in Android backups, so use Export chats before switching phones.
-- Attached photos are not included in the backup.
-
-**Download:** the arm64-v8a APK suits most modern phones. Use universal if unsure.
+**Download:** the `arm64-v8a` APK suits most modern Android phones. Use `universal` if unsure.
