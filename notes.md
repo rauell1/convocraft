@@ -1,4 +1,4 @@
-﻿## What's new in v1.1.10
+## What's new in v1.1.10
 
 **More varied, natural replies and composer polish**
 - **Truly distinct options**: Each of the 3 suggested replies now uses a different opening phrase, sentence structure, and emoji/punctuation choice instead of repeating the same template across all three cards.

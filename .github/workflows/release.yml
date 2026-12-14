@@ -167,10 +167,16 @@ jobs:
           set -euo pipefail
           NOTES_FILE="${RUNNER_TEMP}/release-body.md"
           VERSION="${{ steps.version.outputs.version_name }}"
-          if [[ -f notes.md ]]; then
-            cat notes.md > "${NOTES_FILE}"
+          # notes.md is used only when it is written for this version, so an old file is
+          # never published under a new tag. A byte order mark (added by Windows
+          # PowerShell's utf8 encoding) is stripped so the first heading renders.
+          if [[ -f notes.md ]] && grep -qwF "v${VERSION}" notes.md; then
+            sed '1s/^\xEF\xBB\xBF//' notes.md | tr -d '\r' > "${NOTES_FILE}"
             printf '\n\n' >> "${NOTES_FILE}"
           else
+            if [[ -f notes.md ]]; then
+              echo "::warning::notes.md does not mention v${VERSION}, so the default release text is used. Update notes.md before releasing."
+            fi
             {
               echo "## ConvoCraft v${VERSION}"
               echo ""

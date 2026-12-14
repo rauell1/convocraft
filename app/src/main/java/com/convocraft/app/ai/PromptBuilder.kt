@@ -401,21 +401,33 @@ object PromptBuilder {
         return "\nLIVE WEB SEARCH RESULTS:\n" + lines.joinToString("\n")
     }
 
-    private fun inferScreenshotSource(displayName: String, ocrText: String): String {
+    /**
+     * Best guess at which app a screenshot came from, from its file name first and then
+     * phrases that only appear in that app's interface. Returns "" when unsure, because a
+     * wrong guess makes the model copy the wrong platform's style.
+     */
+    internal fun inferScreenshotSource(displayName: String, ocrText: String): String {
         val name = displayName.lowercase()
         val text = ocrText.lowercase()
+        fun has(vararg phrases: String) = phrases.any { text.contains(it) }
         return when {
-            name.contains("whatsapp") || (text.contains("type a message") && text.contains("am") || text.contains("pm") && text.contains("today")) -> "WhatsApp"
-            name.contains("instagram") || text.contains("message...") || text.contains("active now") || text.contains("seen ") -> "Instagram DM"
-            name.contains("linkedin") || text.contains("linkedin") || text.contains("1st") && text.contains("message") -> "LinkedIn"
-            name.contains("gmail") || name.contains("mail") || text.contains("subject:") || text.contains("inbox") -> "Email"
-            name.contains("slack") || text.contains("message #") -> "Slack"
+            name.contains("whatsapp") -> "WhatsApp"
+            name.contains("instagram") -> "Instagram DM"
+            name.contains("linkedin") -> "LinkedIn"
+            name.contains("slack") -> "Slack"
             name.contains("teams") -> "Microsoft Teams"
-            name.contains("hinge") || text.contains("matched with") -> "Hinge"
+            name.contains("hinge") -> "Hinge"
             name.contains("tinder") -> "Tinder"
             name.contains("bumble") -> "Bumble"
-            name.contains("_x.") || name.contains("twitter") || text.contains("repost") -> "X / Twitter"
-            name.contains("chrome") || text.contains("https://") || text.contains("www.") -> "Webpage / Article"
+            name.contains("gmail") || name.contains("outlook") -> "Email"
+            name.contains("twitter") -> "X / Twitter"
+            has("whatsapp", "messages and calls are end-to-end encrypted") -> "WhatsApp"
+            has("linkedin") -> "LinkedIn"
+            has("message #", "message @") -> "Slack"
+            has("matched with", "your turn") -> "Dating app"
+            has("subject:", "inbox") -> "Email"
+            has("instagram", "message...") -> "Instagram DM"
+            has("https://", "www.") -> "Webpage / Article"
             else -> ""
         }
     }
