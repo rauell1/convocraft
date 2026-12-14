@@ -96,8 +96,8 @@ class DocumentProcessor(private val context: Context) {
         return try {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val image = InputImage.fromBitmap(bitmap, 0)
-            val imgWidth = bitmap.width.toFloat().coerceAtLeast(1f)
-            val isPortrait = bitmap.height > bitmap.width
+            val imgWidth = bitmap.width
+            val imgHeight = bitmap.height
             val text = suspendCancellableCoroutine<String> { cont ->
                 recognizer.process(image)
                     .addOnSuccessListener { result ->
@@ -106,19 +106,15 @@ class DocumentProcessor(private val context: Context) {
                             .mapNotNull { block ->
                                 val raw = block.text.trim()
                                 if (raw.isBlank()) return@mapNotNull null
-                                val box = block.boundingBox
-                                if (isPortrait && box != null) {
-                                    val leftRatio = box.left / imgWidth
-                                    val rightRatio = box.right / imgWidth
-                                    val prefix = when {
-                                        leftRatio >= 0.16f && rightRatio >= 0.80f -> "[ME] "
-                                        leftRatio <= 0.22f && rightRatio <= 0.85f -> "[THEM] "
-                                        else -> ""
-                                    }
-                                    prefix + raw
-                                } else {
-                                    raw
-                                }
+                                val box = block.boundingBox ?: return@mapNotNull raw
+                                val side = ChatBubbleTagger.classify(
+                                    left = box.left,
+                                    top = box.top,
+                                    right = box.right,
+                                    imageWidth = imgWidth,
+                                    imageHeight = imgHeight,
+                                )
+                                side.prefix + raw
                             }
                             .joinToString("\n")
                             .trim()

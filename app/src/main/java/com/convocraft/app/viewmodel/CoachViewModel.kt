@@ -889,46 +889,36 @@ class CoachViewModel(
         temperature: Double,
         maxTokens: Int,
     ): com.convocraft.app.ai.GenerationResult {
+        fun requestFor(apiKey: String, model: String) = GenerationRequest(
+            apiKey = apiKey,
+            model = model,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            attachments = attachments,
+            isMultimodal = route.isMultimodal,
+            temperature = temperature,
+            maxTokens = maxTokens,
+            fastMode = settings.fastMode,
+        )
+
         return try {
-            nvidiaApiClient.generate(
-                GenerationRequest(
-                    apiKey = primaryApiKey,
-                    model = route.model,
-                    systemPrompt = systemPrompt,
-                    userPrompt = userPrompt,
-                    attachments = attachments,
-                    isMultimodal = route.isMultimodal,
-                    temperature = temperature,
-                    maxTokens = maxTokens,
-                    fastMode = settings.fastMode,
-                ),
-            )
+            nvidiaApiClient.generate(requestFor(primaryApiKey, route.model))
         } catch (primaryError: NvidiaApiException) {
             val fallbackModel = ModelRouter.fallbackTextModel(settings)
-            val fallbackSupportsVision = ModelRouter.PRESETS
-                .firstOrNull { it.id.equals(fallbackModel, ignoreCase = true) }
-                ?.supportsVision == true
-            val canFallback = (!route.isMultimodal || fallbackSupportsVision) &&
-                fallbackModel.isNotBlank() &&
-                !fallbackModel.equals(route.model, ignoreCase = true)
-            if (!canFallback) throw primaryError
-
-            val fallbackKey = appPreferences.getEffectiveApiKey(fallbackModel)
-            if (fallbackKey.isBlank()) throw primaryError
-
-            nvidiaApiClient.generate(
-                GenerationRequest(
-                    apiKey = fallbackKey,
-                    model = fallbackModel,
-                    systemPrompt = systemPrompt,
-                    userPrompt = userPrompt,
-                    attachments = attachments,
-                    isMultimodal = route.isMultimodal,
-                    temperature = temperature,
-                    maxTokens = maxTokens,
-                    fastMode = settings.fastMode,
-                ),
-            )
+            val fallbackKey = if (ModelRouter.canFallback(route, fallbackModel)) {
+                appPreferences.getEffectiveApiKey(fallbackModel)
+            } else {
+                ""
+            }
+            when {
+                fallbackKey.isNotBlank() ->
+                    nvidiaApiClient.generate(requestFor(fallbackKey, fallbackModel))
+                // No usable fallback: a scrambled answer is usually a one-off, so ask the
+                // same model once more before giving up.
+                primaryError.isScrambled ->
+                    nvidiaApiClient.generate(requestFor(primaryApiKey, route.model))
+                else -> throw primaryError
+            }
         }
     }
 
