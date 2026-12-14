@@ -47,6 +47,8 @@ data class ChatTurn(
     val attachmentLabels: List<String> = emptyList(),
     val options: List<ReplyOption> = emptyList(),
     val vibe: VibeRead? = null,
+    /** Model that wrote a coach turn, so feedback on its replies is credited correctly. */
+    val model: String = "",
 ) {
     @Serializable
     enum class Role { USER, COACH }
@@ -64,5 +66,7 @@ data class ChatThread(
     val feedback: Map<String, Int> = emptyMap(),
     /** Extracted text of screenshots/PDFs/links sent earlier, so later turns keep the context. */
     val contextDigest: String = "",
+    /** The coach's running summary of the whole chat, sent once older turns drop out. */
+    val summary: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
 )

@@ -63,4 +63,8 @@ data class AiReplyResponse(
     /** New durable facts learned about the other person, saved to their profile. */
     @SerialName("newFacts")
     val newFacts: List<String> = emptyList(),
+
+    /** The coach's updated summary of the whole chat, kept so long chats stay coherent. */
+    @SerialName("chatSummary")
+    val chatSummary: String = "",
 )

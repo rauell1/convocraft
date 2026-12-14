@@ -28,6 +28,8 @@ import com.convocraft.app.data.model.ReplyOption
 import com.convocraft.app.data.model.UserProfile
 import com.convocraft.app.data.model.VibeRead
 import com.convocraft.app.data.prefs.AppPreferences
+import com.convocraft.app.data.stats.ModelUsageTracker
+import com.convocraft.app.data.stats.ModelUsageTracker.Attempt
 import com.convocraft.app.privacy.PiiRedactor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +70,8 @@ data class CoachUiState(
     val followUpQuestions: List<String> = emptyList(),
     val quickActions: List<String> = emptyList(),
     val contextDigest: String = "",
+    /** The coach's running summary of this chat, refreshed every turn. */
+    val chatSummary: String = "",
 ) {
     val selectedPersona: SavedPersonaEntity?
         get() = personas.firstOrNull { it.id == selectedPersonaId }
@@ -90,7 +94,8 @@ interface CoachChatActions {
     fun sendChatMessage(text: String)
     fun sendTheyReplied(text: String)
     fun rateOption(turnId: String, index: Int, value: Int)
-    fun onReplyCopied(option: ReplyOption)
+    /** The user copied or shared a suggested reply, possibly after editing it. */
+    fun onReplyUsed(turnId: String, index: Int, text: String, shared: Boolean)
     fun selectPersona(personaId: String?)
     fun savePersona(id: String?, name: String, notes: String)
     fun deletePersona(id: String)
@@ -106,6 +111,7 @@ class CoachViewModel(
     private val conversationDao: ConversationDao,
     private val personaDao: PersonaDao,
     private val chatStore: ChatStore,
+    private val usageTracker: ModelUsageTracker,
 ) : ViewModel(), CoachChatActions {
 
     private val _uiState = MutableStateFlow(CoachUiState())
@@ -354,7 +360,8 @@ class CoachViewModel(
         val key = "${turnId}_$index"
         val current = state.feedback[key] ?: 0
         val next = if (current == value) 0 else value
-        val option = state.chatTurns.firstOrNull { it.id == turnId }?.options?.getOrNull(index) ?: return
+        val turn = state.chatTurns.firstOrNull { it.id == turnId } ?: return
+        val option = turn.options.getOrNull(index) ?: return
         _uiState.update {
             it.copy(
                 feedback = if (next == 0) it.feedback - key else it.feedback + (key to next),
@@ -370,12 +377,35 @@ class CoachViewModel(
                 1 -> appPreferences.addLearnedSample(option.replyText)
                 -1 -> appPreferences.addDislikedSample(option.replyText)
             }
+            usageTracker.recordRating(
+                turnId = turnId,
+                index = index,
+                model = turn.model.ifBlank { state.lastModelUsed },
+                mode = state.mode.id,
+                rating = next,
+            )
             saveCurrentThread()
         }
     }
 
-    override fun onReplyCopied(option: ReplyOption) {
-        viewModelScope.launch { appPreferences.addLearnedSample(option.replyText) }
+    override fun onReplyUsed(turnId: String, index: Int, text: String, shared: Boolean) {
+        val state = _uiState.value
+        val turn = state.chatTurns.firstOrNull { it.id == turnId }
+        val original = turn?.options?.getOrNull(index)?.replyText.orEmpty()
+        val clean = text.trim()
+        viewModelScope.launch {
+            if (clean.isNotBlank()) appPreferences.addLearnedSample(clean)
+            if (turn != null) {
+                usageTracker.recordUse(
+                    turnId = turnId,
+                    index = index,
+                    model = turn.model.ifBlank { state.lastModelUsed },
+                    mode = state.mode.id,
+                    edited = clean != original.trim(),
+                    shared = shared,
+                )
+            }
+        }
     }
 
     override fun selectPersona(personaId: String?) {
@@ -432,7 +462,11 @@ class CoachViewModel(
     override fun startNewChat() {
         val state = _uiState.value
         if (state.isGenerating) return
-        viewModelScope.launch { chatStore.delete(state.threadKey) }
+        // Keep the finished chat in the archive (History can reopen it) instead of deleting it.
+        viewModelScope.launch {
+            saveCurrentThread()
+            chatStore.archive(state.threadKey, title = threadTitle(state))
+        }
         _uiState.update {
             CoachUiState(
                 mode = it.mode,
@@ -464,6 +498,7 @@ class CoachViewModel(
                 chatTurns = thread?.turns.orEmpty(),
                 feedback = thread?.feedback.orEmpty(),
                 contextDigest = thread?.contextDigest.orEmpty(),
+                chatSummary = thread?.summary.orEmpty(),
                 options = lastCoach?.options.orEmpty(),
                 followUpQuestions = emptyList(),
                 quickActions = emptyList(),
@@ -486,8 +521,18 @@ class CoachViewModel(
                 turns = state.chatTurns,
                 feedback = state.feedback,
                 contextDigest = state.contextDigest,
+                summary = state.chatSummary,
             ),
+            title = threadTitle(state),
         )
+    }
+
+    /** A short name for the chat in the archive: the contact, or how the chat started. */
+    private fun threadTitle(state: CoachUiState): String {
+        val persona = state.selectedPersona?.name
+        if (!persona.isNullOrBlank()) return persona
+        val first = state.chatTurns.firstOrNull { it.role == ChatTurn.Role.USER }?.text.orEmpty()
+        return first.lineSequence().firstOrNull().orEmpty().take(60)
     }
 
     /**
@@ -572,6 +617,7 @@ class CoachViewModel(
                     },
                     latestUserTurn = if (isFirstTurn) null else redactedUserText,
                     previousOptions = state.options.map { it.replyText },
+                    chatSummary = if (isFirstTurn) "" else maybeRedact(state.chatSummary, settings.redactPii),
                 )
 
                 val startedMs = System.currentTimeMillis()
@@ -582,8 +628,11 @@ class CoachViewModel(
                     else -> 1100
                 }
 
+                val coachTurnId = UUID.randomUUID().toString()
                 val result = generateWithOptionalFallback(
                     settings = settings,
+                    mode = state.mode.id,
+                    turnId = coachTurnId,
                     route = route,
                     primaryApiKey = apiKey,
                     systemPrompt = systemPrompt,
@@ -596,11 +645,12 @@ class CoachViewModel(
                 val response = result.response
 
                 val coachTurn = ChatTurn(
-                    id = UUID.randomUUID().toString(),
+                    id = coachTurnId,
                     role = ChatTurn.Role.COACH,
                     text = response.coachMessage.ifBlank { response.contextSummary },
                     options = response.options,
                     vibe = response.vibe,
+                    model = result.modelUsed,
                 )
 
                 val newDigest = buildDigest(state.contextDigest, pending)
@@ -628,6 +678,7 @@ class CoachViewModel(
                         followUpQuestions = response.followUpQuestions,
                         quickActions = response.quickActions,
                         contextDigest = newDigest,
+                        chatSummary = response.chatSummary.ifBlank { it.chatSummary },
                         lastModelUsed = result.modelUsed,
                         activeSessionId = sessionId,
                         inputText = if (isFirstTurn) "" else it.inputText,
@@ -697,10 +748,33 @@ class CoachViewModel(
         is AttachmentItem.WebLinkAttachment -> "Link: ${item.host}"
     }
 
+    /**
+     * Opens the full saved chat behind a History entry, when there is one. Returns false for
+     * entries made before the chat archive existed, which load the old way.
+     */
+    private suspend fun resumeArchivedChat(session: ConversationSessionEntity): Boolean {
+        val key = session.threadKey.ifBlank { return false }
+        val thread = chatStore.load(key) ?: return false
+        if (thread.turns.isEmpty()) return false
+        saveCurrentThread()
+        val personaId = key.takeIf { k -> _uiState.value.personas.any { it.id == k } || personaDao.getPersonaById(k) != null }
+        restoreThread(key, personaId)
+        _uiState.update {
+            it.copy(
+                activeSessionId = session.id,
+                contextNote = session.contextNote,
+                showContextField = session.contextNote.isNotBlank(),
+                infoMessage = "Chat reopened from your archive.",
+            )
+        }
+        return true
+    }
+
     fun loadSession(sessionId: String) {
         viewModelScope.launch {
             try {
                 val session = conversationDao.getSessionById(sessionId) ?: return@launch
+                if (resumeArchivedChat(session)) return@launch
                 val replies = conversationDao.getRepliesForSession(sessionId)
                 val mode = ConversationMode.fromId(session.mode)
                 val options = replies.map { entity ->
@@ -787,6 +861,7 @@ class CoachViewModel(
             isFavorite = existing?.isFavorite ?: false,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
+            threadKey = state.threadKey,
         )
         conversationDao.upsertSession(session)
 
@@ -881,6 +956,8 @@ class CoachViewModel(
 
     private suspend fun generateWithOptionalFallback(
         settings: com.convocraft.app.data.prefs.AppSettings,
+        mode: String,
+        turnId: String,
         route: ModelRouter.RouteDecision,
         primaryApiKey: String,
         systemPrompt: String,
@@ -901,8 +978,38 @@ class CoachViewModel(
             fastMode = settings.fastMode,
         )
 
+        // Every attempt is timed and recorded for the Models tab.
+        suspend fun attempt(apiKey: String, model: String, kind: Attempt): com.convocraft.app.ai.GenerationResult {
+            val started = System.currentTimeMillis()
+            return try {
+                nvidiaApiClient.generate(requestFor(apiKey, model)).also { result ->
+                    usageTracker.recordSuccess(
+                        model = model,
+                        mode = mode,
+                        attempt = kind,
+                        isMultimodal = route.isMultimodal,
+                        latencyMs = System.currentTimeMillis() - started,
+                        optionCount = result.response.options.size,
+                        outputChars = result.rawContent.length,
+                        turnId = turnId,
+                    )
+                }
+            } catch (e: NvidiaApiException) {
+                usageTracker.recordFailure(
+                    model = model,
+                    mode = mode,
+                    attempt = kind,
+                    isMultimodal = route.isMultimodal,
+                    latencyMs = System.currentTimeMillis() - started,
+                    error = e,
+                    turnId = turnId,
+                )
+                throw e
+            }
+        }
+
         return try {
-            nvidiaApiClient.generate(requestFor(primaryApiKey, route.model))
+            attempt(primaryApiKey, route.model, Attempt.PRIMARY)
         } catch (primaryError: NvidiaApiException) {
             val fallbackModel = ModelRouter.fallbackTextModel(settings)
             val fallbackKey = if (ModelRouter.canFallback(route, fallbackModel)) {
@@ -911,12 +1018,10 @@ class CoachViewModel(
                 ""
             }
             when {
-                fallbackKey.isNotBlank() ->
-                    nvidiaApiClient.generate(requestFor(fallbackKey, fallbackModel))
+                fallbackKey.isNotBlank() -> attempt(fallbackKey, fallbackModel, Attempt.FALLBACK)
                 // No usable fallback: a scrambled answer is usually a one-off, so ask the
                 // same model once more before giving up.
-                primaryError.isScrambled ->
-                    nvidiaApiClient.generate(requestFor(primaryApiKey, route.model))
+                primaryError.isScrambled -> attempt(primaryApiKey, route.model, Attempt.PRIMARY)
                 else -> throw primaryError
             }
         }
@@ -935,6 +1040,7 @@ class CoachViewModelFactory(
     private val conversationDao: ConversationDao,
     private val personaDao: PersonaDao,
     private val chatStore: ChatStore,
+    private val usageTracker: ModelUsageTracker,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -947,6 +1053,7 @@ class CoachViewModelFactory(
                 conversationDao = conversationDao,
                 personaDao = personaDao,
                 chatStore = chatStore,
+                usageTracker = usageTracker,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

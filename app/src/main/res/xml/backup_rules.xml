@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude sensitive API key storage (cache is excluded automatically by Android). -->
+    <!-- Exclude the API key, the database key and the encrypted database: the key never leaves
+         this phone, so a restored copy could not be opened. Use Export chats to move to a new phone. -->
     <exclude domain="sharedpref" path="convocraft_secure_prefs.xml" />
     <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+    <exclude domain="sharedpref" path="convocraft_db_key.xml" />
+    <exclude domain="sharedpref" path="convocraft_db_key_fallback.xml" />
+    <exclude domain="database" path="convocraft.db" />
+    <exclude domain="database" path="convocraft.db-wal" />
+    <exclude domain="database" path="convocraft.db-shm" />
 </full-backup-content>

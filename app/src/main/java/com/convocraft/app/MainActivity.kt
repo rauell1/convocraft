@@ -40,6 +40,12 @@ import com.convocraft.app.viewmodel.CoachViewModel
 import com.convocraft.app.viewmodel.CoachViewModelFactory
 import com.convocraft.app.viewmodel.HistoryViewModel
 import com.convocraft.app.viewmodel.HistoryViewModelFactory
+import com.convocraft.app.viewmodel.ModelStatsViewModel
+import com.convocraft.app.viewmodel.ChatBackupViewModel
+import com.convocraft.app.viewmodel.ChatBackupViewModelFactory
+import com.convocraft.app.ui.screens.ChatBackupSection
+import com.convocraft.app.viewmodel.ModelStatsViewModelFactory
+import com.convocraft.app.ui.screens.ModelStatsScreen
 import com.convocraft.app.viewmodel.SettingsViewModel
 import com.convocraft.app.viewmodel.SettingsViewModelFactory
 
@@ -195,12 +201,19 @@ private fun ConvoCraftAppRoot(
             conversationDao = container.database.conversationDao(),
             personaDao = container.database.personaDao(),
             chatStore = container.chatStore,
+            usageTracker = container.usageTracker,
         ),
     )
     val historyViewModel: HistoryViewModel = viewModel(
         factory = HistoryViewModelFactory(
             conversationDao = container.database.conversationDao(),
         ),
+    )
+    val modelStatsViewModel: ModelStatsViewModel = viewModel(
+        factory = ModelStatsViewModelFactory(statsDao = container.database.statsDao()),
+    )
+    val backupViewModel: ChatBackupViewModel = viewModel(
+        factory = ChatBackupViewModelFactory(container.backupManager),
     )
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModelFactory(
@@ -366,6 +379,14 @@ private fun ConvoCraftAppRoot(
                 )
             }
 
+            composable(AppTab.MODELS.route) {
+                val statsState by modelStatsViewModel.uiState.collectAsStateWithLifecycle()
+                ModelStatsScreen(
+                    state = statsState,
+                    onRangeSelected = modelStatsViewModel::selectRange,
+                )
+            }
+
             composable(AppTab.SETTINGS.route) {
                 val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
                 SettingsScreen(
@@ -389,6 +410,14 @@ private fun ConvoCraftAppRoot(
                     onRedactPiiChanged = settingsViewModel::setRedactPii,
                     onCheckForUpdates = { settingsViewModel.checkForUpdates(manual = true) },
                     onOpenUpdateDialog = settingsViewModel::openUpdateDialog,
+                    backupSection = {
+                        val backupState by backupViewModel.uiState.collectAsStateWithLifecycle()
+                        ChatBackupSection(
+                            state = backupState,
+                            onExport = backupViewModel::export,
+                            onImport = backupViewModel::import,
+                        )
+                    },
                 )
             }
         }
