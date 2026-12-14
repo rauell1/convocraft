@@ -64,6 +64,27 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Resolved version: name=${VERSION_NAME} code=${VERSION_CODE} tag=${TAG}"
 
+      # Release rule (see AGENTS.md): a stable release must ship notes written for it.
+      # This runs before the build so a missing note fails fast instead of after 10 minutes.
+      - name: Check release notes are written for this version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version_name }}"
+          if [[ "${VERSION}" == *-* ]]; then
+            echo "Pre-release ${VERSION}: notes.md is optional."
+            exit 0
+          fi
+          if [[ ! -f notes.md ]]; then
+            echo "::error file=notes.md::notes.md is missing. Write the notes for v${VERSION} in notes.md, commit it, then run the release again."
+            exit 1
+          fi
+          if ! grep -qwF "v${VERSION}" notes.md; then
+            echo "::error file=notes.md::notes.md does not mention v${VERSION} (it should start with: ## What's new in v${VERSION}). Update it, commit, then run the release again."
+            exit 1
+          fi
+          echo "notes.md is written for v${VERSION}."
+
       - name: Prepare release signing keystore
         id: signing
         shell: bash
@@ -175,7 +196,7 @@ jobs:
             printf '\n\n' >> "${NOTES_FILE}"
           else
             if [[ -f notes.md ]]; then
-              echo "::warning::notes.md does not mention v${VERSION}, so the default release text is used. Update notes.md before releasing."
+              echo "::warning::notes.md does not mention v${VERSION}, so this pre-release uses the default text."
             fi
             {
               echo "## ConvoCraft v${VERSION}"
