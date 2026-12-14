@@ -599,8 +599,15 @@ fun CoachScreen(
                                 if (state.mode == ConversationMode.FLIRTATIOUS) {
                                     AssistChip(
                                         onClick = {
-                                            if (state.inputText.isBlank()) {
-                                                onInputTextChanged("Give me 3 sharp, natural openers for this story or profile (avoid plain Hey).")
+                                            // Adds the request under anything already typed (a pasted bio,
+                                            // a note about their story) instead of silently doing nothing.
+                                            val request = OPENER_REQUEST
+                                            if (!state.inputText.contains(request)) {
+                                                onInputTextChanged(
+                                                    listOf(state.inputText.trim(), request)
+                                                        .filter { it.isNotBlank() }
+                                                        .joinToString("\n\n"),
+                                                )
                                             }
                                         },
                                         label = { Text("Get an opener") },
@@ -1025,3 +1032,5 @@ private fun playfulnessLabel(value: Int): String = when {
     value <= 80 -> "Witty"
     else -> "Very playful"
 }
+
+private const val OPENER_REQUEST = "Give me 3 sharp, natural openers for this story or profile (avoid plain Hey)."
