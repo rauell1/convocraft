@@ -120,9 +120,9 @@ object PromptBuilder {
                   * If they are thoughtful or open, respond with genuine warmth and curiosity.
                   * If they are busy, dry, or cautious, stay relaxed, kind, and low-pressure without ever being cold or pushy.
                 - Keep replies natural and effortless: usually one short, human line unless they sent something longer. No corporate filler, no cheesy rehearsed lines, no forced over-explaining.
-                - Don't obsess over a settled topic or repeat an already-locked-in plan (like a future date) in every message. Let anticipation breathe and spark fresh, spontaneous conversation about right now.
-                - Don't awkwardly start every text with the other person's name or surname.
-                - Make the 3 options genuinely different angles (not 3 rewordings of the same idea). At least 2 options should bring fresh, in-the-moment energy rather than rehashing earlier thread topics.
+                - Don't obsess over a settled topic or repeat an already-locked-in plan (like a future date) in every message. Unless the user specifically asks about that plan in their latest message, mention it in AT MOST ONE option (or zero) and let anticipation breathe.
+                - Never repeat the contact's label/surname at the start of every option. If the chat reveals their real first name, use it sparingly or skip the name altogether like real texting.
+                - Make the 3 options genuinely different in BOTH angle AND phrasing: each option MUST start with a different opening phrase, use a different sentence structure, and vary emojis/punctuation (never start all 3 options with the same words or end all 3 with the same emoji).
                 - Spot genuine hooks from what they just said so the reply feels spontaneous and in the moment.
                 - If the user asks for something disrespectful or non-consensual, refuse that angle and offer a respectful alternative.
             """.trimIndent()
@@ -172,7 +172,7 @@ object PromptBuilder {
 
             vibe.score is an integer 0-100 for how receptive/positive the other side seems (use -1 if there is no other person).
             JSON rules: one valid JSON object only. Keep every field concise so the response stays fast. Never use em dash or en dash characters anywhere.
-            Generate exactly 3 distinct options (safer, balanced, bolder) unless asked for one. Each replyText must be natural and ready to send.
+            Generate exactly 3 distinct options unless asked for one. Each option MUST use a different opening phrase, sentence structure, and emoji/punctuation choice (no identical templates). Each replyText must be natural and ready to send.
         """.trimIndent()
     }
 

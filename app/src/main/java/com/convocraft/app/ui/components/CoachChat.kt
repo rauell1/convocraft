@@ -648,7 +648,7 @@ fun ChatComposer(
                         )
                     }
                 }
-                Box(modifier = Modifier.weight(1f, fill = false)) {
+                Box(modifier = Modifier.widthIn(max = 148.dp)) {
                     AssistChip(
                         onClick = { showToneMenu = true },
                         label = {
