@@ -139,6 +139,7 @@ class NvidiaApiClient {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val MAX_IMAGE_PARTS = 4
         private const val MAX_RETRIES = 1
+        private const val MAX_SUMMARY_CHARS = 500
     }
 
     suspend fun generate(request: GenerationRequest): GenerationResult = withContext(Dispatchers.IO) {
@@ -563,6 +564,7 @@ class NvidiaApiClient {
             followUpQuestions = cleanList(response.followUpQuestions, max = 3, maxChars = 160),
             quickActions = cleanList(response.quickActions, max = 4, maxChars = 40),
             newFacts = cleanList(response.newFacts, max = 4, maxChars = 140),
+            chatSummary = response.chatSummary.trim().take(MAX_SUMMARY_CHARS),
         )
     }
 

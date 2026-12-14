@@ -89,6 +89,7 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier,
+    backupSection: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -379,6 +380,10 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "backup") {
+                backupSection()
+            }
+
             item(key = "about") {
                 SettingsSectionCard(
                     title = "About",
@@ -557,7 +562,7 @@ private fun ModelWithApiKeyEditor(
 }
 
 @Composable
-private fun SettingsSectionCard(
+internal fun SettingsSectionCard(
     title: String,
     subtitle: String,
     content: @Composable () -> Unit,
@@ -587,7 +592,7 @@ private fun SettingsSectionCard(
 }
 
 @Composable
-private fun StatusMessage(
+internal fun StatusMessage(
     message: String,
     success: Boolean,
 ) {

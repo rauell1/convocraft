@@ -150,6 +150,7 @@ object PromptBuilder {
               "followUpQuestions": ["0-2 short questions if needed, else []"],
               "quickActions": ["2-3 short next moves, max 4 words each"],
               "newFacts": ["Durable facts about the OTHER person, else []"],
+              "chatSummary": "2-3 sentence running summary of the whole chat so far (who they are, what happened, where it stands). Update it every turn.",
               "options": [
                 {
                   "toneLabel": "2-3 word label",
@@ -178,6 +179,7 @@ object PromptBuilder {
         chatHistory: List<ChatTurn> = emptyList(),
         latestUserTurn: String? = null,
         previousOptions: List<String> = emptyList(),
+        chatSummary: String = "",
     ): String {
         val attachmentBlock = buildAttachmentBlock(attachments)
         val chatBlock = buildChatBlock(chatHistory, latestUserTurn, previousOptions)
@@ -204,7 +206,12 @@ object PromptBuilder {
             ${userInput.trim().ifEmpty { "(No typed message provided. Use the attachments/context.)" }}
             """.trimIndent()
         } else {
-            buildOriginalSituation(userInput, chatHistory)
+            listOf(
+                buildOriginalSituation(userInput, chatHistory),
+                chatSummary.trim().takeIf { it.isNotEmpty() }
+                    ?.let { "CHAT SUMMARY SO FAR (update it in chatSummary):\n${it.take(ORIGINAL_SITUATION_CHARS)}" }
+                    .orEmpty(),
+            ).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
         val toneStyleHint = if (tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true)) {

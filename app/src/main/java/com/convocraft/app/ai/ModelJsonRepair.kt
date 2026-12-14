@@ -93,7 +93,7 @@ object ModelJsonRepair {
                 }
                 "followUpQuestions", "quickActions", "newFacts" ->
                     put(key, stringArray(toStringList(value, splitOnCommas = key == "quickActions")))
-                "coachMessage", "contextSummary" ->
+                "coachMessage", "contextSummary", "chatSummary" ->
                     (value as? JsonPrimitive)?.contentOrNull?.let { put(key, it) }
                 "options" -> put(key, sanitizeOptions(value))
                 else -> put(key, value)
@@ -296,6 +296,7 @@ object ModelJsonRepair {
         followUpQuestions = response.followUpQuestions.map(::humanizeDashes),
         quickActions = response.quickActions.map(::humanizeDashes),
         newFacts = response.newFacts.map(::humanizeDashes),
+        chatSummary = humanizeDashes(response.chatSummary),
         options = response.options.map { option ->
             option.copy(
                 toneLabel = humanizeDashes(option.toneLabel),
