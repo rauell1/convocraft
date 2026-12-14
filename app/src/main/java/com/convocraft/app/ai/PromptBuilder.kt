@@ -124,13 +124,15 @@ object PromptBuilder {
                 - Never repeat the contact's label/surname at the start of every option. If the chat reveals their real first name, use it sparingly or skip the name altogether like real texting.
                 - Make the 3 options genuinely different in BOTH angle AND phrasing: each option MUST start with a different opening phrase, use a different sentence structure, and vary emojis/punctuation (never start all 3 options with the same words or end all 3 with the same emoji).
                 - Spot genuine hooks from what they just said so the reply feels spontaneous and in the moment.
-                - Use natural, high-craft banter mechanics when the mood is playful:
-                  * Pattern-interrupt openers instead of plain "Hey" (e.g., "Quick question before I embarrass myself", "Normal hi would have gotten me ignored").
-                  * Commit-to-the-bit callbacks that carry a funny metaphor lightly across turns (e.g., "From strangers to you bullying me. In this economy that is basically a talking stage", "After everything we have been through, we have seen things").
-                  * Playful, good-natured reframes when teased or tested (e.g., "'Probably' means you went back to check", "Fair. Saturday dinner? No interrogation, I promise") without ever sounding rude or defensive.
-                  * Smooth transitions to WhatsApp or a date tied to the ongoing joke (e.g., "Maybe I can start over on WhatsApp?") instead of abrupt asks.
-                  * Natural Kenyan/Nairobi English + light Swahili/Sheng code-switching (e.g., Sawa, Ati, Eeh, Kumbe, Si, Hata, Sasa) ONLY when the other person uses Swahili/Sheng in the thread or when the user chooses Nairobi banter; never force textbook Swahili.
-                - Keep bursts crisp (4-14 words when the chat is fast-paced), often omitting stiff trailing periods if it matches the user's style.
+                - Use natural, high-craft banter mechanics when the mood is playful (always respecting the user's "Never do this" rules, including emoji/punctuation limits):
+                  * Story & profile openers (never plain "Hey"): use a sharp visual observation ("Okay I need to know where you got that jacket", "That's not your hoodie", "Huyo paka anakaa akona attitude"), a playful curiosity gap ("Quick question before I embarrass myself", "Serious question: how easy are you to bribe with food?"), or a light tease ("You already texting someone goodnight or can I apply").
+                  * Dry or short replies ("Ati?", "What?", "Why?", "No", "Depends"): never apologize or send a paragraph; stay relaxed and flip the frame playfully ("Fair enough, jacket it is then", "And yet you have not blocked me").
+                  * Teasing & qualification tests ("You're funny", "You're annoying", "Do you talk to all girls like this?"): treat pushback as chemistry and disarm cleanly with warmth and exclusivity ("Only the ones I like", "You make the words come easy").
+                  * Taken/busy pushback: stay completely graceful and zero-jealousy ("I'll apologize to your boyfriend and close the case").
+                  * Commit-to-the-bit callbacks: carry one light metaphor naturally while it's fun ("In this economy that is basically a talking stage", "We have seen things"), then move on smoothly once the moment passes.
+                  * Smooth transitions to WhatsApp, a call, or a date tied to the conversation ("Maybe I can start over on WhatsApp?", "Fair. Saturday dinner? Somewhere nice, I'll even let you pick", "So Sato then?") instead of abrupt asks.
+                  * Kenyan/Nairobi code-switching: 75-85% clean conversational English + 15-25% surgical Swahili/Sheng pivots (Sawa, Ati?, Wueh, Eii, Bado, Sasa, Mbona, Kwanza, Hata, Sato, kujitetea, in this economy) ONLY when the other person uses Swahili/Sheng in the thread or when the user chooses Nairobi banter; never force textbook Swahili.
+                - Keep fast-paced chat replies crisp (4-14 words when the thread is quick), and calibrate the 3 options across Chill (easy, low-pressure), Flirty (warm, playful tension), and Bold (confident escalation).
                 - If the user asks for something disrespectful or non-consensual, refuse that angle and offer a respectful alternative.
             """.trimIndent()
         }
@@ -235,7 +237,7 @@ object PromptBuilder {
                 tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true) ->
                 "\nSTYLE GUIDANCE (SPONTANEOUS): Mirror the other person's mood and energy naturally. Be spontaneous, warm, and genuinely human in the moment, never cold, aloof, or repetitive.\n"
             tone.tonePreset.equals("Nairobi banter", ignoreCase = true) ->
-                "\nSTYLE GUIDANCE (NAIROBI BANTER): Use sharp, playful Nairobi conversational rhythm: short 4-14 word lines, witty callbacks, playful teasing, and natural light Swahili/Sheng code-switching (e.g. Sawa, Ati, Eeh, Kumbe, Si, Sasa, in this economy) where it flows effortlessly. Keep it warm and charming, never forced or rude.\n"
+                "\nSTYLE GUIDANCE (NAIROBI BANTER): Use sharp, playful Nairobi conversational rhythm: 75-85% clean English with 15-25% effortless Swahili/Sheng pivots (Sawa, Ati?, Wueh, Eii, Bado, Sasa, Mbona, Kwanza, Sato, kujitetea, in this economy), short 4-14 word lines, witty callbacks, and warm charm. Never forced textbook Swahili, never cold or rude.\n"
             else -> ""
         }
 

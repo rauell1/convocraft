@@ -596,6 +596,23 @@ fun CoachScreen(
                                         )
                                     },
                                 )
+                                if (state.mode == ConversationMode.FLIRTATIOUS) {
+                                    AssistChip(
+                                        onClick = {
+                                            if (state.inputText.isBlank()) {
+                                                onInputTextChanged("Give me 3 sharp, natural openers for this story or profile (avoid plain Hey).")
+                                            }
+                                        },
+                                        label = { Text("Get an opener") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                    )
+                                }
                                 AssistChip(
                                     onClick = { showToneControls = !showToneControls },
                                     label = { Text("Tone") },
