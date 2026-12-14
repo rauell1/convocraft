@@ -59,6 +59,10 @@ data class PersonalContext(
  */
 object PromptBuilder {
 
+    private const val RECENT_TURNS = 6
+    private const val ORIGINAL_SITUATION_CHARS = 600
+
+
     fun buildSystemPrompt(
         mode: ConversationMode,
         personal: PersonalContext = PersonalContext(),
@@ -200,7 +204,7 @@ object PromptBuilder {
             ${userInput.trim().ifEmpty { "(No typed message provided. Use the attachments/context.)" }}
             """.trimIndent()
         } else {
-            ""
+            buildOriginalSituation(userInput, chatHistory)
         }
 
         val toneStyleHint = if (tone.tonePreset.equals("Spontaneous & adaptive", ignoreCase = true)) {
@@ -257,6 +261,21 @@ object PromptBuilder {
         return "\n" + lines.joinToString("\n") + "\n"
     }
 
+    /**
+     * On follow-up turns the opening message is only sent when it has scrolled out of the
+     * recent history window, so long chats keep the original situation without paying for
+     * it twice in short ones.
+     */
+    private fun buildOriginalSituation(userInput: String, chatHistory: List<ChatTurn>): String {
+        val anchor = userInput.trim()
+        if (anchor.isEmpty()) return ""
+        val stillVisible = chatHistory.takeLast(RECENT_TURNS).any {
+            it.role == ChatTurn.Role.USER && it.text.trim() == anchor
+        }
+        if (stillVisible) return ""
+        return "ORIGINAL SITUATION (how this chat started):\n${anchor.take(ORIGINAL_SITUATION_CHARS)}"
+    }
+
     private fun buildChatBlock(
         chatHistory: List<ChatTurn>,
         latestUserTurn: String?,
@@ -264,7 +283,7 @@ object PromptBuilder {
     ): String {
         if (latestUserTurn.isNullOrBlank()) return ""
         val parts = mutableListOf<String>()
-        val recent = chatHistory.takeLast(6)
+        val recent = chatHistory.takeLast(RECENT_TURNS)
         if (recent.isNotEmpty()) {
             parts += "CONVERSATION WITH YOUR COACHEE SO FAR:"
             recent.forEach { turn ->

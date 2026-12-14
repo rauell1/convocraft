@@ -35,7 +35,60 @@ class NvidiaApiException(
     val statusCode: Int,
     override val message: String,
     val isRetryable: Boolean = false,
+    /** The model answered, but the answer could not be turned into replies. */
+    val isScrambled: Boolean = false,
 ) : Exception(message)
+
+/**
+ * Optional request settings some models reject with HTTP 400 or 422. When that happens the
+ * request is retried without one setting at a time (JSON mode first, then the thinking
+ * switch), and a setting is only remembered as unsupported for a model once the retry
+ * without it succeeds, so an unrelated 400 never disables anything.
+ */
+internal object RequestFeatures {
+
+    data class Flags(val jsonFormat: Boolean, val thinkingSwitch: Boolean)
+
+    private val noJsonFormat = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val noThinkingSwitch = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun initial(model: String, thinkingApplicable: Boolean): Flags {
+        val key = model.trim().lowercase()
+        return Flags(
+            jsonFormat = key !in noJsonFormat,
+            thinkingSwitch = thinkingApplicable && key !in noThinkingSwitch,
+        )
+    }
+
+    /** The settings to retry with after [statusCode], or null when a retry would not help. */
+    fun nextAttempt(statusCode: Int, current: Flags): Flags? {
+        if (statusCode != 400 && statusCode != 422) return null
+        return when {
+            current.jsonFormat -> current.copy(jsonFormat = false)
+            current.thinkingSwitch -> current.copy(thinkingSwitch = false)
+            else -> null
+        }
+    }
+
+    /** Called after a retry with [worked] succeeded where [first] was rejected. */
+    fun remember(model: String, first: Flags, worked: Flags) {
+        val key = model.trim().lowercase()
+        if (first.jsonFormat && !worked.jsonFormat) noJsonFormat += key
+        if (first.thinkingSwitch && !worked.thinkingSwitch) noThinkingSwitch += key
+    }
+
+    /** True when parsing left nothing usable, so the placeholder draft would be shown. */
+    fun isScrambled(response: AiReplyResponse): Boolean =
+        response.options.size == 1 &&
+            response.options.first().riskFlags.contains(GENERATION_ERROR_FLAG)
+
+    internal fun resetForTests() {
+        noJsonFormat.clear()
+        noThinkingSwitch.clear()
+    }
+
+    const val GENERATION_ERROR_FLAG = "Generation error"
+}
 
 data class GenerationRequest(
     val apiKey: String,
@@ -95,7 +148,7 @@ class NvidiaApiClient {
         var lastError: Exception? = null
         for (attempt in 0..MAX_RETRIES) {
             try {
-                return@withContext executeOnce(request)
+                return@withContext executeWithFeatureFallback(request)
             } catch (e: NvidiaApiException) {
                 lastError = e
                 val shouldRetry = e.isRetryable && attempt < MAX_RETRIES
@@ -183,15 +236,31 @@ class NvidiaApiClient {
         }
     }
 
+    private fun executeWithFeatureFallback(request: GenerationRequest): GenerationResult {
+        val first = RequestFeatures.initial(
+            model = request.model,
+            thinkingApplicable = request.fastMode && supportsThinkingToggle(request.model),
+        )
+        var flags = first
+        while (true) {
+            try {
+                val result = executeOnce(request, flags)
+                if (flags != first) RequestFeatures.remember(request.model, first, flags)
+                return result
+            } catch (e: NvidiaApiException) {
+                flags = RequestFeatures.nextAttempt(e.statusCode, flags) ?: throw e
+            }
+        }
+    }
+
     private fun executeOnce(
         request: GenerationRequest,
-        includeThinkingKwargs: Boolean = true,
-        includeJsonFormat: Boolean = true,
+        flags: RequestFeatures.Flags,
     ): GenerationResult {
         val payload = buildPayload(
             request = request,
-            includeThinkingKwargs = includeThinkingKwargs,
-            includeJsonFormat = includeJsonFormat,
+            includeThinkingKwargs = flags.thinkingSwitch,
+            includeJsonFormat = flags.jsonFormat,
         )
         val httpRequest = Request.Builder()
             .url("${BuildConfig.NIM_BASE_URL}/chat/completions")
@@ -204,14 +273,6 @@ class NvidiaApiClient {
         client.newCall(httpRequest).execute().use { response ->
             if (!response.isSuccessful) {
                 val body = response.body?.string().orEmpty()
-                // If an endpoint rejects response_format or chat_template_kwargs, retry cleanly without them.
-                if ((response.code == 400 || response.code == 422) && (includeJsonFormat || (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)))) {
-                    return executeOnce(
-                        request = request,
-                        includeThinkingKwargs = false,
-                        includeJsonFormat = false,
-                    )
-                }
                 throw NvidiaApiException(
                     statusCode = response.code,
                     message = friendlyApiError(response.code, body),
@@ -240,13 +301,13 @@ class NvidiaApiClient {
             }
 
             val parsed = parseReplyResponse(content)
-            val isGarbled = parsed.options.size == 1 &&
-                parsed.options.first().riskFlags.contains("Generation error")
-            if (isGarbled) {
+            if (RequestFeatures.isScrambled(parsed)) {
+                // Not retried on the same model here: the caller switches to the fallback
+                // model straight away, which is faster than asking the same model again.
                 throw NvidiaApiException(
                     statusCode = response.code,
-                    message = "The model returned a scrambled response. Retrying or switching models.",
-                    isRetryable = true,
+                    message = "The model returned a scrambled answer. Tap send again or switch models in Settings.",
+                    isScrambled = true,
                 )
             }
 
@@ -337,7 +398,7 @@ class NvidiaApiClient {
                     put("type", "json_object")
                 })
             }
-            if (includeThinkingKwargs && request.fastMode && supportsThinkingToggle(request.model)) {
+            if (includeThinkingKwargs) {
                 put("chat_template_kwargs", buildJsonObject {
                     put("enable_thinking", false)
                 })
@@ -479,7 +540,7 @@ class NvidiaApiClient {
                     toneLabel = "Draft",
                     replyText = "I couldn't generate a clean draft. Please try again with a bit more context.",
                     strategyNote = "The model response was empty after parsing.",
-                    riskFlags = listOf("Generation error"),
+                    riskFlags = listOf(RequestFeatures.GENERATION_ERROR_FLAG),
                 ),
             )
         }

@@ -108,6 +108,20 @@ object ModelRouter {
         }
     }
 
+    fun supportsVision(modelId: String): Boolean =
+        PRESETS.firstOrNull { it.id.equals(modelId.trim(), ignoreCase = true) }?.supportsVision == true
+
+    /**
+     * Whether [fallbackModel] can take over a request routed by [route]: it must be set,
+     * differ from the model that failed, and read images when the request carries them.
+     */
+    fun canFallback(route: RouteDecision, fallbackModel: String): Boolean {
+        val fallback = fallbackModel.trim()
+        if (fallback.isBlank()) return false
+        if (fallback.equals(route.model.trim(), ignoreCase = true)) return false
+        return !route.isMultimodal || supportsVision(fallback)
+    }
+
     fun fallbackTextModel(settings: AppSettings): String {
         return settings.fallbackTextModel.ifBlank { BuildConfig.FALLBACK_TEXT_MODEL }
     }

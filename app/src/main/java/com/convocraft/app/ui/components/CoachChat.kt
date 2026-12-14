@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -318,8 +319,9 @@ fun SuggestedReplyCard(
 ) {
     var showWhy by remember { mutableStateOf(false) }
     var showRefine by remember { mutableStateOf(false) }
-    var isEditing by remember(option.replyText) { mutableStateOf(false) }
-    var editedText by remember(option.replyText) { mutableStateOf(option.replyText) }
+    // Saveable so an edit survives scrolling the card off screen and back.
+    var isEditing by rememberSaveable(option.replyText) { mutableStateOf(false) }
+    var editedText by rememberSaveable(option.replyText) { mutableStateOf(option.replyText) }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -574,81 +576,22 @@ fun ChatComposer(
             if (pendingAttachments.isNotEmpty()) {
                 val pendingImages = pendingAttachments.filterIsInstance<AttachmentItem.ImageAttachment>()
                 val otherAttachments = pendingAttachments.filterNot { it is AttachmentItem.ImageAttachment }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
                 ) {
                     if (pendingImages.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = if (pendingImages.size > 1) 6.dp else 0.dp)
-                                .clickable { onRemoveAttachment(pendingImages.last().id) },
-                        ) {
-                            if (pendingImages.size > 1) {
-                                AsyncImage(
-                                    model = pendingImages[pendingImages.size - 2].uri,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .offset(x = (-6).dp, y = (-3).dp)
-                                        .size(width = 44.dp, height = 56.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                                        .alpha(0.75f)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                )
-                            }
-                            AsyncImage(
-                                model = pendingImages.last().uri,
-                                contentDescription = "Attached screenshot",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(width = 44.dp, height = 56.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(1.5.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            )
-                            if (pendingImages.size > 1) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color.Black.copy(alpha = 0.72f),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(3.dp),
-                                ) {
-                                    Text(
-                                        text = "+${pendingImages.size - 1}",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp, y = (-4).dp)
-                                    .size(18.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Remove screenshot",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(2.dp),
-                                )
-                            }
-                        }
+                        PendingScreenshots(
+                            images = pendingImages,
+                            onRemove = onRemoveAttachment,
+                        )
                     }
                     if (otherAttachments.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f),
                         ) {
                             otherAttachments.forEach { item ->
                                 InputChip(
@@ -941,4 +884,106 @@ fun ProfileDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         shape = RoundedCornerShape(24.dp),
     )
+}
+
+/**
+ * Screenshots waiting to be sent. Several show as a stack with a +N badge; tapping the stack
+ * spreads them out so any single one can be removed with its own close button.
+ */
+@Composable
+private fun PendingScreenshots(
+    images: List<AttachmentItem.ImageAttachment>,
+    onRemove: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val showAll = expanded || images.size == 1
+
+    if (showAll) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            images.forEach { image ->
+                Box(modifier = Modifier.padding(top = 4.dp, end = 4.dp)) {
+                    ScreenshotThumb(uri = image.uri, description = image.displayName)
+                    RemoveBadge(
+                        onClick = { onRemove(image.id) },
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
+            }
+            if (images.size > 1) {
+                TextButton(onClick = { expanded = false }) { Text("Done") }
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .padding(start = 6.dp, top = 4.dp)
+                .clickable(onClickLabel = "Show all screenshots") { expanded = true },
+        ) {
+            AsyncImage(
+                model = images[images.size - 2].uri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .offset(x = (-6).dp, y = (-3).dp)
+                    .size(width = 44.dp, height = 56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                    .alpha(0.75f)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            ScreenshotThumb(uri = images.last().uri, description = "${images.size} screenshots attached")
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(3.dp),
+            ) {
+                Text(
+                    text = "+${images.size - 1}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenshotThumb(uri: Any?, description: String) {
+    AsyncImage(
+        model = uri,
+        contentDescription = description,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(width = 44.dp, height = 56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.5.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    )
+}
+
+@Composable
+private fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        modifier = modifier
+            .offset(x = 4.dp, y = (-4).dp)
+            .size(20.dp)
+            .clickable(onClickLabel = "Remove screenshot", onClick = onClick),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Close,
+            contentDescription = "Remove screenshot",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(2.dp),
+        )
+    }
 }
