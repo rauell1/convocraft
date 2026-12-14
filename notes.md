@@ -1,7 +1,7 @@
-## What's new in v1.1.13
+## What's new in v1.1.14
 
-**High-EQ subtext reading and dignified boundaries**
-- **Sharper subtext detection**: Trained the coach to spot covert expectations, minimization ("I was just joking"), effort mismatches, silent care-tests, and push-pull cycles early and explain what is really happening in plain language.
-- **Calm, courteous boundary phrasing**: Handles flaking, ghosting and sudden returns, mixed signals, and graceful exits with one-sentence, self-respecting clarity instead of lecturing, begging, sarcasm, or petty mind-games.
+**Fresher replies and a smoother opener button**
+- **No more recycled lines**: The coach now treats its built-in example lines purely as techniques, so every reply is written fresh from the details of your chat and the same openers stop coming back across conversations.
+- **Get an opener works with your notes**: Tapping Get an opener after typing or pasting something (like their bio or a note about their story) now adds the request under your text instead of doing nothing.
 
 **Download:** the arm64-v8a APK suits most modern Android phones. Use universal if unsure.
